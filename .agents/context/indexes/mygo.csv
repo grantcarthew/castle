@@ -1,0 +1,31 @@
+file,description,topics
+AGENTS.md,Framework rules: no cgo; Bun is dev tooling only; scope of webview and native UI,mygo;rules;cgo;overview
+docs/README.md,Documentation index,mygo;docs;index
+docs/getting-started.md,Install; mygo init; native UI needs only Go (GTK 4 on Linux),mygo;install;getting-started;cli
+docs/architecture.md,Layers; threading model; native interop without cgo; Native UI section,mygo;architecture;threading;purego
+docs/app.md,The application object: lifecycle; WhenReady; quitting,mygo;app;lifecycle
+docs/windows.md,Window options and behaviour,mygo;windows
+docs/configuration.md,Project configuration file,mygo;configuration
+docs/cli.md,The mygo CLI: init; dev; build; package,mygo;cli;build
+docs/distribution.md,Building and distributing for Linux; macOS; Windows,mygo;build;packaging;distribution
+docs/menus.md,Menus and the tray,mygo;menus;tray
+docs/native.md,Desktop APIs: notifications; dialogs; system integration,mygo;desktop-api;native
+docs/ui/README.md,Native UI overview: package ui; GPU drawing; minimal counter example,mygo;ui;native-ui;overview
+docs/ui/windows.md,Windows with native UI (WindowOptions.Content),mygo;ui;windows
+docs/ui/views.md,Views: how a view function builds elements,mygo;ui;views
+docs/ui/data.md,Data; signals; effects and errors,mygo;ui;signals;state;effects
+docs/ui/layout.md,Layout: Row; Column; sizing; alignment,mygo;ui;layout
+docs/ui/styling.md,Styling and themes (package style; palette),mygo;ui;style;themes
+docs/ui/text.md,Text elements,mygo;ui;text
+docs/ui/button.md,Button,mygo;ui;button
+docs/ui/switch.md,Switch (on/off control),mygo;ui;switch;toggle
+docs/ui/toggle.md,Toggle button,mygo;ui;toggle
+docs/ui/spinner.md,Spinner for pending work,mygo;ui;spinner;loading
+docs/ui/toast.md,Toast notifications,mygo;ui;toast
+docs/ui/performance.md,Native UI performance,mygo;ui;performance;startup
+docs/ui/testing.md,Testing native UI (apptest),mygo;ui;testing
+docs/ui/,One doc per widget and topic (about 90 files),mygo;ui;widgets
+style/,Package style: style values used by ui elements,mygo;style;source
+ui/,Package ui source,mygo;ui;source
+examples/counter-native/main.go,Smallest complete native UI app with signals; buttons and shortcuts,mygo;ui;example
+examples/gallery/,Native UI gallery: controls; overlays; styling; motion,mygo;ui;example;widgets

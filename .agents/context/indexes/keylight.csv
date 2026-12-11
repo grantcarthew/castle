@@ -1,0 +1,5 @@
+file,description,topics
+README.md,Library overview,elgato;golang;usage
+device.go,Go client: lights; accessory info; settings,elgato;golang;client;http
+wifi.go,WiFi info handling,elgato;golang;wifi
+cmd/keylight/main.go,Example CLI,elgato;golang;example

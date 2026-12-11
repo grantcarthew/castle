@@ -1,2 +1,5 @@
-# Cloned reference repositories (see .agents/context/index.csv)
+# Cloned reference repositories (see .agents/context/repos.csv)
 /.agents/context/*/
+!/.agents/context/docs/
+!/.agents/context/indexes/
+!/.agents/context/scripts/

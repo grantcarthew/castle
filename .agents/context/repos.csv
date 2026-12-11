@@ -1,0 +1,12 @@
+url,directory,sparse_paths,ref
+https://github.com/egoist/mygo.git,mygo,,
+https://github.com/kongo09/aioairctrl.git,aioairctrl,,
+https://github.com/kongo09/philips-airpurifier-coap.git,philips-airpurifier-coap,,
+https://github.com/schlarpc/elgato-key-light-mini-firmware-re.git,elgato-firmware-re,,
+https://github.com/frenck/python-elgato.git,python-elgato,,
+https://github.com/home-assistant/core.git,ha-core,homeassistant/components/elgato;tests/components/elgato,
+https://github.com/adamesch/elgato-key-light-api.git,elgato-key-light-api,,
+https://github.com/mdlayher/keylight.git,keylight,,
+https://github.com/plgd-dev/go-coap.git,go-coap,,
+https://github.com/rgerganov/py-air-control.git,py-air-control,,
+https://github.com/betaboon/aioairctrl.git,aioairctrl-upstream,,

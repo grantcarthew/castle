@@ -1,0 +1,7 @@
+file,description,topics
+README.md,API overview (Kelvin conversion is wrong),elgato;http-api;overview
+resources/lights/GET_lights.md,Read light state,elgato;lights;get
+resources/lights/PUT_lights.md,Set light state,elgato;lights;put
+resources/lights/settings/,Light settings get and put,elgato;settings
+resources/accessory-info/,Accessory info get and put,elgato;accessory-info
+functions/POST_identify.md,Identify (flash) the light,elgato;identify

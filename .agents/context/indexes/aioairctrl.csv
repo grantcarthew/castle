@@ -1,0 +1,6 @@
+file,description,topics
+README.md,Usage and CLI overview,aioairctrl;cli;usage
+aioairctrl/coap/client.py,CoAP client: sync handshake; get status; set control values; observe,philips;coap;client;handshake
+aioairctrl/coap/encryption.py,Payload encryption and digest; counter handling,philips;coap;encryption
+aioairctrl/cli.py,CLI commands (status; set) and argument handling,aioairctrl;cli
+examples/example.py,Minimal library usage,aioairctrl;example

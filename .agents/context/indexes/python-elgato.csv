@@ -1,0 +1,6 @@
+file,description,topics
+README.md,Library usage,elgato;python;usage
+src/elgato/elgato.py,Async client: requests; light state; settings; identify,elgato;client;http
+src/elgato/models.py,Data models for info; settings; state,elgato;models
+src/elgato/exceptions.py,Error types,elgato;errors
+examples/control.py,Turn a light on and off and change settings,elgato;example

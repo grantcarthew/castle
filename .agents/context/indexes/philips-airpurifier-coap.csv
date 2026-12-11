@@ -1,0 +1,8 @@
+file,description,topics
+README.md,Supported models and integration overview,philips;home-assistant;models
+AGENTS.md,Repository notes for agents,philips;agents
+custom_components/philips_airpurifier_coap/philips.py,Device model classes and per-model key mappings incl. CX3550,philips;models;cx3550;keys
+custom_components/philips_airpurifier_coap/const.py,Constants: status keys; modes; model identifiers,philips;constants;keys
+custom_components/philips_airpurifier_coap/coordinator.py,Client connection; status observe; reconnect logic,philips;coap;coordinator
+custom_components/philips_airpurifier_coap/fan.py,Fan entity: power; speed; preset modes,philips;fan;power
+custom_components/philips_airpurifier_coap/model.py,Typed device model definitions,philips;models

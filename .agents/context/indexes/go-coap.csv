@@ -1,0 +1,13 @@
+file,description,topics
+README.md,Features (RFCs supported) and usage examples,coap;golang;overview
+docs/udp/udp.md,CoAP over UDP guide,coap;udp;guide
+udp/client.go,udp.Dial: create a UDP client connection,coap;udp;client;dial
+udp/client/conn.go,Client Conn: Get; Post; Put; Observe; Close,coap;udp;client;requests
+udp/client/config.go,Client configuration defaults,coap;udp;config
+options/udpOptions.go,UDP options incl. WithTransmission (retransmit timing and count),coap;udp;options;retransmission
+options/commonOptions.go,Common options: WithKeepAlive; WithInactivityMonitor; context; logging,coap;options;keepalive
+message/,Message types; codes; options; content formats,coap;message;codes
+net/observation/,Observation handling,coap;observe
+examples/simple/client/,Minimal UDP client,coap;example;client
+examples/observe/client/,Observe client example,coap;example;observe
+examples/options/client/,Client with custom options,coap;example;options

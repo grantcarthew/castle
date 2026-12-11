@@ -10,7 +10,7 @@ Pre-implementation. The repository holds `LICENSE`, device protocol references i
 
 ## Reference Sources
 
-Cloned repositories for device protocol work live in `.agents/context/`. The clones are git-ignored; `.agents/context/index.csv` lists them with their URLs. To restore a missing clone, use `git clone --depth=1 <source_url> .agents/context/<directory>`. `ha-core` is a sparse checkout of `homeassistant/components/elgato` and `tests/components/elgato`.
+Cloned reference repositories (MyGo and the device protocol sources) live in `.agents/context/`, laid out like `~/.agents/context`. See `.agents/context/AGENTS.md`. Start with `.agents/context/index.csv`, then `.agents/context/indexes/<directory>.csv`. The clones are git-ignored; `.agents/context/refresh-context` clones missing ones, updates the rest from `repos.csv`, and fetches the RFCs in `docs.csv` into `docs/`.
 
 ## Requirements
 
@@ -32,7 +32,7 @@ MyGo constraints:
 
 - Native UI windows draw on the GPU without a webview, which gives instant start-up. A webview frontend would cost start-up time and need Bun and system webview libraries
 - MyGo is young (repo created 2026-09, `v1.0.0-beta.10` on 2026-12-09, several releases a day). Pin an exact version in `go.mod` and expect API changes when upgrading
-- MyGo postdates most model training data. Read its docs before writing UI code; do not rely on memory
+- MyGo postdates most model training data. Read its docs (`.agents/context/mygo/docs/ui/`) before writing UI code; do not rely on memory
 
 ## Device: Philips CX3550 Fan
 
@@ -51,7 +51,7 @@ Essentials:
 Protocol implementation:
 
 - The only working client so far is the Python `aioairctrl` 0.3.1 (https://github.com/kongo09/aioairctrl, local copy in `.agents/context/aioairctrl`). Castle needs a Go port of its sync handshake, encryption and request format
-- No Go library for this protocol is known. Choice of Go CoAP library is undecided
+- No Go library for this protocol is known. Choice of Go CoAP library is undecided; `plgd-dev/go-coap` (clone in `.agents/context/go-coap`) is the main candidate
 - Use `aioairctrl` as the reference for behaviour and for manual testing:
 
 ```bash

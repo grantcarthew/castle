@@ -1,0 +1,3 @@
+file,description,topics
+rfc7252-coap.md,RFC 7252 CoAP. Sections: 3 Message Format (line 889); 4.2 Reliable transmission (1236); 4.5 Deduplication (1437); 4.8 Transmission Parameters (1604); 5.3.1 Token (2056); 5.10 Option Definitions (3137); 12.1 Code Registries (5214),coap;rfc7252;udp;retransmission;message-format
+rfc7641-coap-observe.md,RFC 7641 CoAP Observe. Sections: 1.2 Overview (line 222); 3.1 Client Request (553); 3.2 Notifications (571); 3.6 Cancellation (754); 4 Server-Side (795),coap;rfc7641;observe;cancellation

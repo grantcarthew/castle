@@ -1,0 +1,6 @@
+file,description,topics
+homeassistant/components/elgato/light.py,Light entity: on/off; brightness; temperature conversion,elgato;home-assistant;light
+homeassistant/components/elgato/coordinator.py,Polling coordinator,elgato;home-assistant;polling
+homeassistant/components/elgato/config_flow.py,Discovery and setup flow,elgato;home-assistant;discovery
+homeassistant/components/elgato/manifest.json,Integration manifest and python-elgato version,elgato;home-assistant
+tests/components/elgato/,Integration tests and fixtures with real device payloads,elgato;tests;fixtures

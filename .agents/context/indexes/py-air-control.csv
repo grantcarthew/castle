@@ -1,0 +1,7 @@
+file,description,topics
+README.md,Usage; supported protocols (http; coap; plain_coap),philips;usage;protocols
+pyairctrl/coap_client.py,Encrypted CoAP client: /sys/dev/sync handshake; AES payload; digest check; get and set,philips;coap;encryption;sync;client
+pyairctrl/plain_coap_client.py,Unencrypted CoAP client for older models,philips;coap;plain
+pyairctrl/airctrl.py,CLI entry and command handling,philips;cli
+testing/coap_test_server.py,Fake encrypted CoAP device for tests,philips;coap;testing
+testing/coap_resources.py,Test server resources: sync; status; control,philips;coap;testing

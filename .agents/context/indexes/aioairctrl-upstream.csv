@@ -1,0 +1,5 @@
+file,description,topics
+README.md,Usage and CLI overview,aioairctrl;usage
+aioairctrl/coap/client.py,Async CoAP client (pre-fork version),philips;coap;client
+aioairctrl/coap/encryption.py,Payload encryption (pre-fork version),philips;coap;encryption
+aioairctrl/coap/aiocoap_monkeypatch.py,aiocoap patches the fork removed,philips;coap;aiocoap

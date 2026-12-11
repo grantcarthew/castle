@@ -1,0 +1,6 @@
+file,description,topics
+README.md,Project overview,elgato;firmware;overview
+docs/03-http-api.md,Full HTTP endpoint list and status codes,elgato;http-api;endpoints
+docs/04-security.md,Security findings,elgato;security
+docs/05-update-protocol.md,Firmware update protocol (never call from castle),elgato;firmware;update
+docs/02-firmware-internals.md,Firmware internals,elgato;firmware

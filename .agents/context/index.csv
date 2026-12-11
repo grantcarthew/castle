@@ -1,0 +1,8 @@
+directory,description,topics,source_url,source_type,last_updated
+elgato-firmware-re,Elgato Key Light Mini firmware reverse engineering: full HTTP endpoint list; status codes; security; update protocol (docs/03-http-api.md),elgato;keylight;http-api;firmware;security,https://github.com/schlarpc/elgato-key-light-mini-firmware-re,community-research,2026-12-10
+python-elgato,Async Python client used by Home Assistant's Elgato integration (src/elgato/elgato.py; models.py; firmware.py),elgato;keylight;python;home-assistant,https://github.com/frenck/python-elgato,library-source,2026-12-10
+ha-core,Home Assistant core sparse checkout: homeassistant/components/elgato and tests/components/elgato only,elgato;home-assistant;integration,https://github.com/home-assistant/core,integration-source,2026-12-10
+elgato-key-light-api,Community Elgato Key Light HTTP API docs (its Kelvin conversion is wrong),elgato;keylight;http-api,https://github.com/adamesch/elgato-key-light-api,community-docs,2026-12-10
+keylight,mdlayher Go client for Elgato Key Light (linear temperature conversion; brightness 3-100),elgato;keylight;golang,https://github.com/mdlayher/keylight,library-source,2026-12-10
+aioairctrl,Python Philips encrypted CoAP client; reference for castle's Go port (aioairctrl/coap/),philips;coap;fan;python,https://github.com/kongo09/aioairctrl,library-source,2026-12-10
+philips-airpurifier-coap,Home Assistant custom integration for Philips CoAP devices incl. CX3550 (custom_components/philips_airpurifier_coap/philips.py; const.py),philips;coap;fan;home-assistant,https://github.com/kongo09/philips-airpurifier-coap,integration-source,2026-12-10

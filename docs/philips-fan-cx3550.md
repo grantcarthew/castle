@@ -190,11 +190,16 @@ for n in 1 2 3; do timeout 45 uvx aioairctrl -H $FAN set -I D03102=1 && break; d
 
 ## Behaviour and Pitfalls
 
-- **Dropped requests.** About half of all requests can go unanswered, especially in sleep mode. Use a 45-second timeout and up to three tries.
+- **Dropped requests.** About half of all requests can go unanswered, especially in sleep mode. Use a 45-second timeout and up to three tries. On 2026-12-12 a successful status read took 3 to 10 s on its first attempt, and about a third of attempts got no reply and succeeded on the next. A 15 s attempt with three tries fits.
+- **The handshake and writes stay fast.** The sync handshake answered in 0.02 to 0.18 s in every session on 2026-12-12, including while status reads got no reply at all. Writes were acknowledged at once. The handshake is the best liveness signal; it says nothing about whether status will answer.
+- **Status answers only Observe requests.** A plain GET of `/sys/dev/status` with no Observe option got no reply in 45 s while the same fan answered an Observe GET. A status read is therefore always a subscription. The reply is one datagram of 1,320 bytes (no IP fragmentation) with `Max-Age: 60`.
+- **Status can go silent while the fan is reachable.** On 2026-12-12 the fan answered the handshake but no status request while it was off for hours, after the owner unplugged and replugged it (it came back off), and after the owner turned it on with its button (the app showed On and Sleep). It answered within 11 s once the owner set speed 2. A packet capture showed the fan receiving the request and sending nothing: no reply, no fragments, no retransmits. The cause is not proven. Sleep is a suspect, but the 2026-12-10 log shows reads working in Sleep (possibly through an observer that was already open). Treat any silence as "state unknown", not as "unreachable".
+- **A subscription cannot be cancelled.** An Observe=1 GET with the same token got an ordinary reply and the pushes continued. A reset (RST) in answer to a notification did not stop them. Closing the socket did not stop them: the fan kept pushing to the dead port. The fan pushes a notification about every 20 s to each subscription. A subscription seems to lapse by itself within a few minutes (one was still alive about 2 min after its client left; another was silent after 3 min or more). The exact lifetime is not measured.
+- **The same source port and token replace a subscription.** Three launches in a row from one UDP port with one token produced one stream of notifications, not three. A client that always uses the same port and token should not accumulate subscriptions. Changing either leaves the old subscription behind.
 - **`success` means nothing.** The fan accepts any write, including invalid values. Check the result physically or with a read; even a read is not enough for rotation.
 - **Rotation's command and reported values differ.** Writing the reported value, 23040, is ignored. Only 17242 turns rotation on. Both values have 0x5A (90) in one byte, which is probably the 90° sweep angle.
 - **Writing unknown or report-only keys can desync the fan.** Writing `D03105` changed its reported value without any physical effect. Writing 23040 to `D0320F` didn't start rotation and seems to have left rotation in a state the app couldn't recover from. Restarting the Air+ app and power-cycling the fan fixed it. Write only the keys in the control table above.
-- **Stale subscriptions block reads.** `status` and `status-observe` subscribe to updates on the fan. Restarting `status-observe` every 2 minutes appears to have filled the fan's subscriber list: status reads then timed out every time, while syncing and writing still worked. Turning the fan off and on from the network cleared it. Keep a single long-lived observer, or poll with `status` occasionally; don't repeatedly reconnect an observer.
+- **Stale subscriptions may block reads.** `status` and `status-observe` subscribe to updates on the fan, and a subscription cannot be cancelled (see above). Restarting `status-observe` every 2 minutes appears to have filled the fan's subscriber list on 2026-12-10: status reads then timed out every time, while syncing and writing still worked. Turning the fan off and on from the network cleared it. The 2026-12-12 findings show status can also go silent for other reasons, and that off-then-on from the network coincided with a change of mode. The subscriber-limit explanation is therefore unproven. Either way, use one fixed source port and token so a client never adds subscriptions, and don't repeatedly reconnect an observer with new ones.
 - **Silent observer stalls.** A long-running `status-observe` session can stop delivering updates without exiting. A direct `status` read is the reliable check.
 - **App changes may arrive late.** A rotation-off sent from the app showed up locally about a minute later, probably because it went through the Philips cloud.
 - **Sleep mode** turns off the button LEDs and the beep (`D03130` goes to 0) and runs slowly (`D0310D` reads 1). Leaving sleep mode restores the LEDs and sets `D03130` back to 100.
@@ -229,6 +234,23 @@ for n in 1 2 3; do timeout 45 uvx aioairctrl -H $FAN set -I D03102=1 && break; d
 | 17:38:12 | `D03102=0` | Network | Fan off |
 | 17:38:21 | `D03102=1` | Network | Fan on, speed 3 restored, status reads working again |
 
+The rows below are from 2026-12-12, from this host (172.30.1.50, wired). "Probe" is a raw CoAP client written for the test (UDP socket, the encryption module from `aioairctrl`); it sends only the handshake and status GETs. Times are not recorded.
+
+| Time | Action | Source | Result |
+|---|---|---|---|
+| — | Fan off for hours. Probe: 3 plain status GETs, then 10 sessions of handshake, Observe GET (6 sends), Observe=1 GET | Network | Handshake answered every time (0.07 to 0.12 s). No status reply to any request |
+| — | `aioairctrl status --json`, fan off | Network | No reply in 50 s |
+| — | `D03102=1`, then a status read 8 s later, then `D03102=0` (the owner confirmed the fan came on, then went off) | Network | Both writes returned `success` at once. The status read got no reply in 50 s |
+| — | Owner unplugged and replugged the fan; `aioairctrl status` | Network | Fan came back off. No reply in 50 s |
+| — | Owner turned the fan on with its button (app: On, Sleep). `aioairctrl status`, with `ngrep` capturing all traffic to the fan | Network | No reply in 40 s. The capture shows the handshake answered in 56 ms, one status request, and no packet from the fan after it. IP reassembly counters did not move |
+| — | Owner set speed 2. `aioairctrl status --json` | Network | Full status in 11 s. `Runtime` 9,929,692 ms, `rssi` -37, `free_memory` 100,416 |
+| — | Probe: plain status GET (no Observe), speed 2 | Network | Handshake ok. No reply in 45 s |
+| — | Probe: Observe=0 GET, listen 70 s, Observe=1 GET with the same token, listen 70 s | Network | Subscribe reply in 7.5 s (1,320 bytes, Observe 4, Max-Age 60). Notifications at 19.5, 39.9 and 59.6 s. The Observe=1 reply came in 10 s (Observe 8). Notifications went on at 19.3, 39.7 and 59.2 s |
+| — | Probe: subscribe from a fixed port, answer a notification (NON, MID 0x005b) with RST, listen 70 s | Network | Subscribe reply in 8.2 s. Packets at 20.5, 40.0 and 60.5 s |
+| — | Probe: subscribe from a fixed port, close the socket, rebind the port after 5 s, listen 70 s | Network | Subscribe reply in 9.8 s. Packets at 15.5, 35.0 and 55.5 s |
+| — | Probe: rebind both of those ports 2 to 4 min later, listen 22 s each | Network | The RST test's port was silent. The other port got one packet at 4.9 s |
+| — | Probe: three launches from one port with one token, then listen 70 s | Network | Subscribe replies after 3.2 s, 17.4 s (second try) and 16.5 s (second try). Two notifications in 70 s (17.4 and 37.1 s): one stream, not three |
+
 ## Open Questions
 
 - What `D03105` does on this model.
@@ -237,7 +259,10 @@ for n in 1 2 3; do timeout 45 uvx aioairctrl -H $FAN set -I D03102=1 && break; d
 - Whether a rotation value other than 17242 (for example 0x43 in the high byte with a different angle in the low byte) changes the sweep angle. Not tested, because bad writes can desync the fan. Home Assistant has an oscillation-angle number entity (30–350°, step 5, `NUMBER_TYPES`) for other NEW2 models, but the CX3550 class doesn't use it. Other models use different rotation "on" values (17920, 45, 17222), so the encoding varies by model.
 - How the app's scheduler works, and whether its schedules are stored on the fan or in the cloud.
 - Whether the fan keeps working locally with its internet access blocked.
-- The fan's subscriber limit and how long stale subscriptions last.
+- The fan's subscriber limit, and exactly how long an abandoned subscription lasts (a few minutes, not measured).
+- What makes status go silent: the off state, Sleep, or the time since power-on. Needs a controlled test that changes the mode with a confirmed write for each step, reading status between steps.
+- Whether mode, rotation, timer and beep writes take effect while the fan is off or in Sleep.
+- Whether power-on with `D03102=1` always restores the previous mode, including Sleep.
 
 ## Recommendations
 
@@ -245,6 +270,12 @@ for n in 1 2 3; do timeout 45 uvx aioairctrl -H $FAN set -I D03102=1 && break; d
 2. **Home Assistant:** the `philips-airpurifier-coap` custom integration supports the CX3550 (modes and rotation). It doesn't expose beep or the timer for this model; scripts could set those with the keys above.
 3. **Local only (optional):** consider moving the fan to an IoT VLAN or blocking its internet access. Test local control first. Blocking it would break the Air+ app, the scheduler and firmware updates.
 4. **Wrapper script (not yet written):** a `fan` command with named actions such as `fan speed 2`, `fan swing on` or `fan timer 3`. It would have built-in retries, send all four mode keys together, and only read status once at the end.
+5. **Client design for castle:**
+   - Use the sync handshake as the liveness check. It answers in under 0.2 s whatever the status does.
+   - Read status with an Observe=0 GET from one fixed UDP source port with one fixed token, so a read replaces the previous subscription and none accumulate.
+   - Allow 15 s per attempt and up to three attempts for a status read.
+   - Treat a silent status read after a good handshake as "state unknown", and keep writes available.
+   - Never rely on cancelling a subscription. Observe=1, RST and closing the socket all fail.
 
 ## References
 

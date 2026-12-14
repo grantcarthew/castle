@@ -24,7 +24,8 @@ Findings from mapping the local network control of a Philips 3000 series pedesta
 | Internal model name (`D01S04`) | Trident |
 | Device name (`D01S03`) | Office |
 | MAC address | 88:A6:8D:BB:7A:E9 |
-| IP address | 172.30.1.228 (DHCP, LAN `igc1`, no static mapping yet) |
+| IP address | 172.30.1.228 (LAN `igc1`, static Kea DHCP reservation `fan`, added 2026-12-13) |
+| Castle's local UDP port | 25683 (below the Linux ephemeral range; `fan.local_port` in castle's `config.cue`) |
 | Hostname | None advertised |
 | Firmware (`D01S12`) | 0.2.0 |
 | WiFi module (`WifiVersion`) | `AWS_Philips_AIR_Combo@86` |
@@ -266,7 +267,7 @@ The rows below are from 2026-12-12, from this host (172.30.1.50, wired). "Probe"
 
 ## Recommendations
 
-1. **Add a static DHCP mapping** for 88:A6:8D:BB:7A:E9 at 172.30.1.228 in OPNsense, so scripts and integrations keep working. This was offered and not yet decided.
+1. **Static DHCP mapping (done 2026-12-13):** 88:A6:8D:BB:7A:E9 is reserved at 172.30.1.228 in OPNsense (Kea), so scripts and integrations keep working.
 2. **Home Assistant:** the `philips-airpurifier-coap` custom integration supports the CX3550 (modes and rotation). It doesn't expose beep or the timer for this model; scripts could set those with the keys above.
 3. **Local only (optional):** consider moving the fan to an IoT VLAN or blocking its internet access. Test local control first. Blocking it would break the Air+ app, the scheduler and firmware updates.
 4. **Wrapper script (not yet written):** a `fan` command with named actions such as `fan speed 2`, `fan swing on` or `fan timer 3`. It would have built-in retries, send all four mode keys together, and only read status once at the end.

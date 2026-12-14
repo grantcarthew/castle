@@ -1,12 +1,48 @@
 # Castle: Home Device Control
 
-Cross-platform desktop GUI app for controlling home devices on the local network. The first device is a Philips CX3550 pedestal fan (power on and off).
+Desktop GUI app for controlling home devices on the local network: two Elgato Key Light Air panels and a Philips CX3550 pedestal fan.
 
 See https://agents.md/ for the AGENTS.md specification.
 
 ## Status
 
-Pre-implementation. The repository holds `LICENSE`, device protocol references in `docs/`, and reference sources in `.agents/context/`. There is no Go module, code, build or tests yet.
+The app shell works: window, single instance, configuration and remembered state. The two panels are placeholders that show the configured devices. There is no device communication yet.
+
+## Layout
+
+| Path | Holds |
+|---|---|
+| `cmd/castle/` | Thin `main`: lock, paths, window |
+| `internal/ui/` | Model (signals), loading after the first frame, and views, one file per panel; later the device controllers |
+| `internal/config/` | Config schema and default file, loading, directories, state file |
+| `mygo.json`, `resources/icon.png` | App identity and build settings; placeholder icon |
+| `docs/` | Device protocol references |
+
+Device clients go in their own `internal` packages and know nothing about the UI.
+
+## Build and Test
+
+The MyGo CLI is a Go tool pinned in `go.mod`; do not install it separately.
+
+```bash
+go tool mygo build          # build/linux-amd64/castle
+go tool mygo dev            # run with live reload
+go test ./...
+go vet ./... && go tool mygo vet . && golangci-lint run
+GOOS=darwin go vet ./... && GOOS=windows go vet ./...   # must keep compiling
+```
+
+## Files at Run Time
+
+| File | Linux location | Notes |
+|---|---|---|
+| `config.cue` | `$XDG_CONFIG_HOME/castle` (`~/.config/castle`) | Written from `internal/config/default.cue` when missing, never changed after that. The only file in this directory |
+| `state.json` | `$XDG_STATE_HOME/castle` (`~/.local/state/castle`) | The "Both" switch. Never holds device state |
+| `window-state.json`, `crash.log` | Same as `state.json` | MyGo's, placed there with `App.SetPath` before `App.Run` |
+
+On macOS the directories are `~/Library/Application Support/castle/config` and `.../state`.
+
+To run the app without touching the real files, set `HOME` to a scratch directory and unset `XDG_CONFIG_HOME` and `XDG_STATE_HOME`. Leave `XDG_RUNTIME_DIR` set: Wayland needs it. The single-instance lock does not depend on `HOME`, so if a Castle of the same build kind is already running, the new one hands over to it and exits. Close that one first, asking the user if it is theirs. `go tool mygo dev` has its own lock and runs beside a built Castle.
 
 ## Reference Sources
 
@@ -15,9 +51,10 @@ Cloned reference repositories (MyGo and the device protocol sources) live in `.a
 ## Requirements
 
 - Fast start-up is the top priority: the window must be usable almost instantly
-- Cross-platform: Linux, macOS, Windows
+- Supported platform: Linux (GNOME on Wayland). macOS and Windows must compile but are untested
 - Local network control only, no cloud services
-- Initial scope: turn the CX3550 fan on and off
+- Scope: two Elgato Key Light Air panels (power, brightness, warmth, identify) and the CX3550 fan (power, mode, rotation, timer, beep)
+- Nothing slow before the first frame: castle reads its files on a goroutine after the window has painted
 
 ## Technology
 
@@ -30,9 +67,11 @@ Cloned reference repositories (MyGo and the device protocol sources) live in `.a
 
 MyGo constraints:
 
-- Native UI windows draw on the GPU without a webview, which gives instant start-up. A webview frontend would cost start-up time and need Bun and system webview libraries
-- MyGo is young (repo created 2026-09, `v1.0.0-beta.10` on 2026-12-09, several releases a day). Pin an exact version in `go.mod` and expect API changes when upgrading
-- MyGo postdates most model training data. Read its docs (`.agents/context/mygo/docs/ui/`) before writing UI code; do not rely on memory
+- Native UI windows need no webview. A webview frontend would cost start-up time and need Bun and system webview libraries
+- Castle draws with MyGo's CPU renderer: `main` sets `MYGO_GPU=0` unless the variable is already set. Run with `MYGO_GPU=1` to compare. Launch to first frame on the development machine (NVIDIA, 2026-12-13): 65 to 90 ms on the CPU; on the GPU 220 to 370 ms, or 2.3 to 3.2 s when the graphics caches in `~/.cache` are empty. Memory was 115 MB against 317 MB, and the window's pixels were identical
+- MyGo is young (repo created 2026-09, several releases a day). `go.mod` pins an exact version, `v1.0.0-beta.12`. Expect API changes when upgrading
+- MyGo postdates most model training data. Read its docs before writing UI code; do not rely on memory. `go list -m -f '{{.Dir}}' github.com/egoist/mygo` prints the pinned version's directory, which has `docs/ui/`; the clone in `.agents/context/mygo` may be another version. `go tool mygo skills get maintenance` prints MyGo's rules for agents
+- Views run once. Change signals only on the main thread: from a goroutine, through `Window.Update`
 
 ## Device: Philips CX3550 Fan
 
@@ -40,7 +79,8 @@ Full protocol reference: [docs/philips-fan-cx3550.md](docs/philips-fan-cx3550.md
 
 Essentials:
 
-- Address: 172.30.1.228 (DHCP, no static mapping yet), MAC 88:A6:8D:BB:7A:E9
+- Address: 172.30.1.228 (static Kea DHCP reservation, added 2026-12-13), MAC 88:A6:8D:BB:7A:E9
+- Castle sends from local UDP port 25683 (`fan.local_port` in `config.cue`)
 - Protocol: Philips encrypted CoAP on UDP 5683, no TCP ports, no LAN authentication
 - Power: write `D03102` = 1 (on) or 0 (off). Power on restores the previous mode
 - The fan replies `{"status":"success"}` to every write, valid or not. Verify by reading status
@@ -92,6 +132,7 @@ curl -s -X PUT -H "Content-Type: application/json" -d '{"numberOfLights":1,"ligh
 
 ## Todo
 
+- CPU renderer check: once the light sliders exist, drag one with `MYGO_FRAME_STATS=all` set and confirm frames stay well under 16 ms, including in a maximised window. If they do not, reconsider `MYGO_GPU=0`
 - Elgato off-state idle test: after the lights have been off for several hours, time the first request to each (for example a GET of `/elgato/lights`). Lights that were on answered within 0.1 s after 16 hours idle; the off state, where WiFi power saving is most likely, is untested. Record the result in the doc's Test Log and close its Open Question
 
 ## Go Conventions

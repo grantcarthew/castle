@@ -1,0 +1,13 @@
+{
+  "name": "Castle",
+  "identifier": "net.carthew.castle",
+  "version": "0.1.0",
+  "license": "MPL-2.0",
+  "main": "./cmd/castle",
+  "out": "build",
+  "linux": {
+    "comment": "Control home devices on the local network",
+    "webview": false,
+    "formats": []
+  }
+}

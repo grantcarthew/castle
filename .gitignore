@@ -3,3 +3,8 @@
 !/.agents/context/docs/
 !/.agents/context/indexes/
 !/.agents/context/scripts/
+
+# Build output
+/build/
+/.mygo/
+mygo_windows_*.syso

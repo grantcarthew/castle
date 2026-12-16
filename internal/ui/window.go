@@ -8,8 +8,8 @@ import (
 // The window's size before the user changes it, and the least that shows both
 // panels.
 const (
-	Width     = 760
-	Height    = 480
+	Width     = 1520
+	Height    = 960
 	MinWidth  = 560
 	MinHeight = 360
 )
@@ -17,8 +17,8 @@ const (
 var (
 	page   = s.Of(s.Width(s.Fill), s.Height(s.Fill))
 	panels = s.Of(s.Width(s.Fill), s.Grow(1), s.Align(s.Stretch))
-	panel  = s.Of(s.Grow(1), s.MinWidth(0), s.Padding(20), s.Gap(8))
-	title  = s.Of(s.FontSize(20), s.FontWeight(s.Bold))
+	panel  = s.Of(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(0))
+	inside = s.Of(s.Grow(1), s.Width(s.Fill), s.Padding(20), s.Gap(12))
 	muted  = s.TextColor(s.Palette.TextMuted)
 	strong = s.FontWeight(s.Bold)
 	banner = s.Of(
@@ -52,18 +52,21 @@ func failureBanner(m *Model) {
 	})
 }
 
-// devicePanel is the frame the panels share: a name, and what ready makes once
-// the configuration is loaded.
-func devicePanel(m *Model, name string, ready func()) {
-	ui.Column().Role(ui.RoleRegion).Label(name + " panel").Style(panel).Children(func() {
-		ui.Text(name).Role(ui.RoleHeading).Level(1).Style(title)
-		ui.Show(func() bool { return m.phase.Get() == phaseReady }, ready, func() {
-			ui.Text(func() string {
-				if m.phase.Get() == phaseFailed {
-					return "No configuration"
-				}
-				return "Loading…"
-			}).Style(muted)
+// devicePanel is the frame the panels share: a header, and what ready makes
+// once the configuration is loaded.
+func devicePanel(m *Model, h header, ready func()) {
+	ui.Column().Role(ui.RoleRegion).Label(h.name + " panel").Style(panel).Children(func() {
+		ui.ScrollView().Style(inside).Children(func() {
+			h.level, h.size = 1, 20
+			deviceHeader(h)
+			ui.Show(func() bool { return m.phase.Get() == phaseReady }, ready, func() {
+				ui.Text(func() string {
+					if m.phase.Get() == phaseFailed {
+						return "No configuration"
+					}
+					return "Loading…"
+				}).Style(muted)
+			})
 		})
 	})
 }

@@ -32,7 +32,7 @@ func TestLoad(t *testing.T) {
 			paths := config.Paths{Config: t.TempDir(), State: t.TempDir()}
 			write(t, filepath.Join(paths.Config, "config.cue"), tc.config)
 			write(t, filepath.Join(paths.State, "state.json"), tc.state)
-			m := NewModel()
+			m := NewModel(noClients)
 			tt := newTester(t, m, func() {})
 
 			var updates []func()

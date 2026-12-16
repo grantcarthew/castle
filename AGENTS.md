@@ -6,14 +6,15 @@ See https://agents.md/ for the AGENTS.md specification.
 
 ## Status
 
-The app shell works: window, single instance, configuration and remembered state. The two panels are placeholders that show the configured devices. There is no device communication yet.
+The app shell and the lights panel work: power, brightness, warmth and identify, for both lights together or each alone. The fan panel is a placeholder that shows the configured fan; castle does not talk to the fan yet.
 
 ## Layout
 
 | Path | Holds |
 |---|---|
 | `cmd/castle/` | Thin `main`: lock, paths, window |
-| `internal/ui/` | Model (signals), loading after the first frame, and views, one file per panel; later the device controllers |
+| `internal/ui/` | Model (signals), loading after the first frame, views, one file per panel, and the device controllers. `light.go` is one light's request queue and state; `lightscontroller.go` is the refresh timer and the rules for controls that drive several lights |
+| `internal/elgato/` | HTTP client for one light |
 | `internal/config/` | Config schema and default file, loading, directories, state file |
 | `mygo.json`, `resources/icon.png` | App identity and build settings; placeholder icon |
 | `docs/` | Device protocol references |
@@ -31,6 +32,20 @@ go test ./...
 go vet ./... && go tool mygo vet . && golangci-lint run
 GOOS=darwin go vet ./... && GOOS=windows go vet ./...   # must keep compiling
 ```
+
+### Light Tests
+
+No ordinary test contacts a device. The UI tests run the real controller over fake lights in a `testing/synctest` bubble: see `inHouse` in `internal/ui/fakelight_test.go`. `Tester.Image` hangs inside a bubble, so render images outside one.
+
+Smoke tests against the real lights are behind the `live` build tag. They need the light addresses and only read, unless `CASTLE_LIVE_WRITE=1`. The write test turns each light off for a moment, changes it and puts it back. Ask the user before running it.
+
+```bash
+export CASTLE_LIVE_LIGHTS=172.30.1.53,172.30.1.52
+go test -tags live -count=1 -v -run Live ./internal/elgato                        # read-only
+CASTLE_LIVE_WRITE=1 go test -tags live -count=1 -v -run Live ./internal/elgato    # changes the lights
+```
+
+To run the app without the real lights, serve the light API on 127.0.0.1 and 127.0.0.2, port 9123, and put those addresses in a scratch `config.cue` (see below).
 
 ## Files at Run Time
 
@@ -117,7 +132,7 @@ Essentials:
 - Out-of-range values return 200 with the state unchanged. Compare the returned state with the request
 - One request at a time per light. Different lights can run in parallel
 - The light accepts at most 19 TCP connections and never closes idle ones. Close the connection after every request (`Transport.DisableKeepAlives = true` in Go)
-- Timeout about 8 s, one retry. No wake-up request needed for a light that is on
+- Timeout about 8 s, one retry. No wake-up request needed, even after a day switched off
 - Requests with an `Origin` header get 403. Native Go clients send none
 - Brightness 0 and 1 look off; offer 2 to 100. Temperature is in mireds, 143 to 344
 - `durationMs` is ignored. There is no restart endpoint; a stuck light needs a power cycle at the wall
@@ -133,7 +148,6 @@ curl -s -X PUT -H "Content-Type: application/json" -d '{"numberOfLights":1,"ligh
 ## Todo
 
 - CPU renderer check: once the light sliders exist, drag one with `MYGO_FRAME_STATS=all` set and confirm frames stay well under 16 ms, including in a maximised window. If they do not, reconsider `MYGO_GPU=0`
-- Elgato off-state idle test: after the lights have been off for several hours, time the first request to each (for example a GET of `/elgato/lights`). Lights that were on answered within 0.1 s after 16 hours idle; the off state, where WiFi power saving is most likely, is untested. Record the result in the doc's Test Log and close its Open Question
 
 ## Go Conventions
 

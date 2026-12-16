@@ -10,6 +10,7 @@ import (
 	mygoui "github.com/egoist/mygo/ui"
 
 	"github.com/grantcarthew/castle/internal/config"
+	"github.com/grantcarthew/castle/internal/elgato"
 	"github.com/grantcarthew/castle/internal/ui"
 )
 
@@ -42,7 +43,7 @@ func run() error {
 	mygo.App.SetPath(mygo.PathLogs, mygoDir)
 
 	mygo.App.WhenReady(func() {
-		model := ui.NewModel()
+		model := ui.NewModel(func(address string) ui.LightClient { return elgato.New(address) })
 		win := mygo.NewWindow(mygo.WindowOptions{
 			Title:     "Castle",
 			Width:     ui.Width,
@@ -56,6 +57,8 @@ func run() error {
 			win.Restore()
 			win.Focus()
 		})
+		win.OnFocus(func() { win.Update(func() { model.SetFocused(true) }) })
+		win.OnBlur(func() { win.Update(func() { model.SetFocused(false) }) })
 		// Fires once the first frame is drawn, so loading cannot delay it.
 		win.OnReadyToShow(func() {
 			if pathsErr != nil {

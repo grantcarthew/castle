@@ -14,7 +14,10 @@ func (m *Model) Load(paths config.Paths, update func(func())) {
 	if err != nil {
 		log.Printf("using the default state: %v", err)
 	}
-	update(func() { m.lightsLinked.Set(state.LightsLinked) })
+	update(func() {
+		m.lightsLinked.Set(state.LightsLinked)
+		m.saveState = func(st config.State) error { return config.SaveState(paths.State, st) }
+	})
 
 	cfg, err := config.Load(paths.Config)
 	if err != nil {
@@ -22,5 +25,5 @@ func (m *Model) Load(paths config.Paths, update func(func())) {
 		update(func() { m.Failed(err) })
 		return
 	}
-	update(func() { m.configured(cfg) })
+	update(func() { m.configured(cfg, update) })
 }

@@ -4,7 +4,7 @@ Findings on the local network control of two Elgato Key Light Air panels (the or
 
 - the earlier `elgato` CLI project (`~/Projects/elgato`)
 - published research: firmware reverse engineering, python-elgato, Home Assistant and community reports (see [References](#references))
-- tests against both lights on 2026-12-10 and 2026-12-11: reads, on/off, brightness and temperature limits, connection limits and renaming (see [Test Log](#test-log))
+- tests against both lights on 2026-12-10, 2026-12-11 and 2026-12-14: reads, on/off, brightness and temperature (limits, and changes while off), connection limits, renaming and the first request after a day off (see [Test Log](#test-log))
 
 Each claim says where it comes from. "Verified" means tested against these lights. "Key Light Mini RE" means the firmware reverse-engineering project, which tested a Key Light Mini (board 202) and not this model.
 
@@ -101,11 +101,11 @@ Endpoints the firmware serves, from the Key Light Mini RE. The Air may not serve
 | Endpoint | Method | Purpose | Verified on the Air |
 |---|---|---|---|
 | `/elgato/lights` | GET | Current light state | Yes |
-| `/elgato/lights` | PUT | Set on, brightness, temperature | Yes, on/off |
+| `/elgato/lights` | PUT | Set on, brightness, temperature | Yes |
 | `/elgato/lights/settings` | GET | Power-on and transition settings | Yes |
 | `/elgato/lights/settings` | PUT | Change those settings | No |
 | `/elgato/accessory-info` | GET | Device information | Yes |
-| `/elgato/accessory-info` | PUT | Set `displayName` | No |
+| `/elgato/accessory-info` | PUT | Set `displayName` | Yes |
 | `/elgato/identify` | POST | Flash the light | In the elgato CLI |
 | `/elgato/restart` | POST | Restart the light, Key Light Mini | 404 on the Air: no restart endpoint |
 | `/elgato/battery-info` | GET | Battery state, Key Light Mini only | 404 on the Air |
@@ -239,7 +239,7 @@ curl -s -X POST http://$A:9123/elgato/identify
 
 - **One request at a time per light.** Home Assistant holds a lock per light so requests never overlap, then reads the state after every command. The server runs on a small embedded chip, and community reports describe lights stalling or dropping pings under frequent requests. Controlling several lights in parallel is fine; parallel requests to one light are not.
 - **Gentle polling.** Home Assistant polls every 10 s with an 8 s timeout and no retry. In one report (HA issue #111503), two Airs became unreachable while the integration was polling them, and ping times climbed until the integration was disabled. The reporter later couldn't reproduce it and withdrew the blame. If castle polls at all, poll slowly, and preferably only while the window is visible.
-- **First request after idle.** In the elgato CLI work, the first request after a quiet period often timed out, which looks like WiFi power saving. The CLI sends a throwaway GET (2 s timeout) first, then the real request with one retry. On 2026-12-10 both lights answered first time. The first request to 172.30.1.52 took 0.25 s and later ones about 0.03 s. Later, after about 50 minutes idle, its first request (a PUT) answered in 0.075 s. On 2026-12-11, after about 16 hours with no requests (lights on throughout), the first GET to each light answered in under 0.1 s. The earlier failures were more likely used-up connection slots (see below) than WiFi power saving. A wake-up GET isn't needed for a light that is on. No other source mentions a wake-up request; python-elgato and Home Assistant rely on an 8 s timeout instead.
+- **First request after idle.** In the elgato CLI work, the first request after a quiet period often timed out, which looks like WiFi power saving. The CLI sends a throwaway GET (2 s timeout) first, then the real request with one retry. On 2026-12-10 both lights answered first time. The first request to 172.30.1.52 took 0.25 s and later ones about 0.03 s. Later, after about 50 minutes idle, its first request (a PUT) answered in 0.075 s. On 2026-12-11, after about 16 hours with no requests (lights on throughout), the first GET to each light answered in under 0.1 s. The earlier failures were more likely used-up connection slots (see below) than WiFi power saving. On 2026-12-14, after a day switched off, the first GET took 0.087 s to .53 and 1.121 s to .52; the cause of the slower one is unknown. A wake-up GET isn't needed, whether the light is on or off. No other source mentions a wake-up request; python-elgato and Home Assistant rely on an 8 s timeout instead.
 - **Timeouts.** The elgato CLI uses 4 s for GET and identify, 10 s for PUT. python-elgato uses 8 s for everything. Either is far shorter than the fan's 45 s.
 - **Connection slots never free up.** The light accepts 19 simultaneous TCP connections. A 20th is refused straight away (verified: with 19 idle connections open, a new request failed in 0.01 s; closing them restored service). The light never closes an idle connection: connections idle for 10, 30, 60, 120 and 240 s all still answered (verified). A client that leaves connections open, or whose connections are lost when the light's WiFi drops (they stay half-open on the light), uses up slots that only a power cycle gets back. This is the likely cause of the community reports of the HTTP server going unresponsive while ping still works (Harness Automation driver docs, community threads). Close every connection after use.
 - **No remote restart.** `POST /elgato/restart` returns 404 on the Air, so a stuck light needs a power cycle at the wall. A smart plug would allow a remote power cycle.
@@ -276,7 +276,7 @@ From the Key Light Mini RE. The Air shares the Realtek-based design, but none of
 
 ## Test Log
 
-Every request in this log was read-only or rejected, so neither light changed state.
+Reads changed nothing. Writes changed the light unless the result says otherwise.
 
 | Time | Action | Result |
 |---|---|---|
@@ -308,10 +308,12 @@ Every request in this log was read-only or rejected, so neither light changed st
 | about 19:40 | PUT brightness 0, 1, 2, 3 to .52, one at a time while the owner watched; then back to 14 | 0 and 1 looked off. At 2 it jumped to a dim light; 3 was a little brighter |
 | 2026-12-11 11:46:46 | GET `lights` to .53 and .52 after about 16 hours with no requests (both on) | 200 first try: .53 in 0.052 s, .52 in 0.089 s |
 | 2026-12-11 | PUT `accessory-info` `{"displayName":"Right"}` to .52 and `{"displayName":"Left"}` to .53 | 200, empty body; the read-back shows the new names |
+| 2026-12-14 about 21:19 | GET `lights` to .53, then .52, both off all day | 200, with no 8 s timeout: .53 in 0.087 s, .52 in 1.121 s. Both off, brightness 14, temperature 262 |
+| 2026-12-14 21:22 | `TestLiveWrite` on .53, then .52: PUT `on: 0`, then brightness alone, then temperature alone, then the state read at the start | All 200. Each reply to the brightness and temperature PUTs had the new value and `on: 0`: a light that is off takes both without turning on. Both lights were put back as they were at the start |
 
 ## Open Questions
 
-- Whether a light that has been off for hours answers its first request straight away. Lights that were on answered at once after 16 hours idle (see [Behaviour and Pitfalls](#behaviour-and-pitfalls)). The off state, where WiFi power saving would be most likely, is untested.
+None.
 
 ## Recommendations
 

@@ -17,12 +17,18 @@ func newTester(t *testing.T, m *Model, quit func()) *ui.Tester {
 		if u := tt.Untracked(); len(u) > 0 {
 			t.Errorf("signals read once, outside any binding, at %v", u)
 		}
+		if w := tt.OwnedWrites(); len(w) > 0 {
+			t.Errorf("signals written while a view is made, at %v", w)
+		}
+		if e := tt.StaticEffects(); len(e) > 0 {
+			t.Errorf("effects that follow nothing, at %v", e)
+		}
 	})
 	return tt
 }
 
 func TestWindowBeforeLoading(t *testing.T) {
-	tt := newTester(t, NewModel(), func() {})
+	tt := newTester(t, NewModel(noClients), func() {})
 	for _, want := range []string{"Lights", "Fan", "Loading…"} {
 		if !tt.HasExactText(want) {
 			t.Errorf("no %q in %q", want, tt.Texts())
@@ -36,21 +42,11 @@ func TestWindowBeforeLoading(t *testing.T) {
 }
 
 func TestConfigured(t *testing.T) {
-	m := NewModel()
-	tt := newTester(t, m, func() {})
-	m.configured(config.Config{
-		Lights: [2]config.Light{{Label: "Desk", Address: "desk.lan"}, {Label: "Shelf", Address: "192.0.2.2"}},
-		Fan:    config.Fan{Address: "192.0.2.3", LocalPort: 2000},
+	inHouse(t, true, func(h *house) {
+		h.expectText("Connecting…")
+		h.expectText("192.0.2.3")
+		h.expectNoText("Loading…")
 	})
-	tt.Frame()
-	for _, want := range []string{"Desk", "desk.lan", "Shelf", "192.0.2.2", "192.0.2.3"} {
-		if !tt.HasExactText(want) {
-			t.Errorf("no %q in %q", want, tt.Texts())
-		}
-	}
-	if tt.HasText("Loading…") {
-		t.Error("still shows Loading…")
-	}
 }
 
 func TestFailed(t *testing.T) {
@@ -71,7 +67,7 @@ func TestFailed(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			m := NewModel()
+			m := NewModel(noClients)
 			tt := newTester(t, m, func() {})
 			m.Failed(tc.err)
 			tt.Frame()
@@ -86,7 +82,7 @@ func TestFailed(t *testing.T) {
 
 func TestQuitShortcut(t *testing.T) {
 	quits := 0
-	tt := newTester(t, NewModel(), func() { quits++ })
+	tt := newTester(t, NewModel(noClients), func() { quits++ })
 	tt.Key(ui.Cmd, ui.KeyQ)
 	if quits != 1 {
 		t.Errorf("quit ran %d times, want 1", quits)
@@ -94,7 +90,7 @@ func TestQuitShortcut(t *testing.T) {
 }
 
 func TestLongErrorListLeavesRoomForPanels(t *testing.T) {
-	m := NewModel()
+	m := NewModel(noClients)
 	tt := newTester(t, m, func() {})
 	problems := make([]config.Problem, 30)
 	for i := range problems {
@@ -112,23 +108,24 @@ func TestLongErrorListLeavesRoomForPanels(t *testing.T) {
 	}
 }
 
-func TestLongNamesKeepTheirWidth(t *testing.T) {
+func TestLongNamesStayInTheirPanel(t *testing.T) {
 	const (
-		label   = "The light on the shelf behind the desk"
-		address = "a-very-long-light-host-name.living-room.home.example.net"
+		label   = "The light on the shelf behind the desk that nobody has used since winter"
+		address = "a-very-long-fan-host-name.living-room.home.example.net"
 	)
-	m := NewModel()
+	m := NewModel(noClients)
+	m.lightsLinked.Set(false)
 	tt := newTester(t, m, func() {})
-	m.configured(config.Config{Lights: [2]config.Light{{Label: label, Address: address}, {Label: "B", Address: "b"}}})
+	m.configured(config.Config{
+		Lights: [2]config.Light{{Label: label, Address: "a"}, {Label: "B", Address: "b"}},
+		Fan:    config.Fan{Address: address},
+	}, func(func()) {})
 	tt.Frame()
-	panel, ok := tt.Find("Lights panel")
-	if !ok {
-		t.Fatal("no lights panel")
-	}
-	for _, text := range []string{label, address} {
-		box, ok := tt.Find(text)
-		if !ok {
-			t.Errorf("no %q", text)
+	for text, name := range map[string]string{label: "Lights panel", address: "Fan panel"} {
+		panel, okPanel := tt.Find(name)
+		box, okBox := tt.Find(text)
+		if !okPanel || !okBox {
+			t.Errorf("no %q or no %q", name, text)
 			continue
 		}
 		if box.W < panel.W/2 || box.X+box.W > panel.X+panel.W {

@@ -23,6 +23,9 @@ type header struct {
 	busy       func() bool
 	retry      func()
 	retryLabel string
+	// extra makes more controls at the end of the line, where retry does not
+	// move them, unless it is nil.
+	extra func()
 }
 
 func deviceHeader(h header) {
@@ -38,6 +41,9 @@ func deviceHeader(h header) {
 					ui.Button(h.retryLabel).Label(h.retryLabel + " " + h.name).
 						OnClick(h.retry)
 				})
+				if h.extra != nil {
+					h.extra()
+				}
 			})
 			ui.Show(func() bool { return h.status() != "" }, func() {
 				ui.Row().Style(line).Children(func() {

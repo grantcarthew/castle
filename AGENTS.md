@@ -6,14 +6,14 @@ See https://agents.md/ for the AGENTS.md specification.
 
 ## Status
 
-The lights panel works: power, brightness and warmth, for both lights together or each alone, and identify for each alone. The fan panel works: power, mode, rotation, timer and beep. The owner checked it on the real fan on 2026-12-17.
+The lights panel works: power, brightness and warmth, for both lights together or each alone, and identify for each alone. The "All devices" buttons above the panels turn the lights and the fan on or off; they are not yet tried on the real devices. The fan panel works: power, mode, rotation, timer and beep. The owner checked it on the real fan on 2026-12-17.
 
 ## Layout
 
 | Path | Holds |
 |---|---|
 | `cmd/castle/` | Thin `main`: lock, paths, window |
-| `internal/ui/` | Model (signals), loading after the first frame, views, one file per panel, and the device controllers. `light.go` is one light's request queue and state; `lightscontroller.go` is the refresh timer and the rules for controls that drive several lights; `look.go` is the colours, icons, device tiles and slider drawing; `fancontroller.go` is the fan's state, when its state is read, and the rules that confirm or fail a write |
+| `internal/ui/` | Model (signals), loading after the first frame, views, one file per panel, and the device controllers. `light.go` is one light's request queue and state; `lightscontroller.go` is the refresh timer and the rules for controls that drive several lights; `look.go` is the colours, icons, device tiles and slider drawing; `fancontroller.go` is the fan's state, when its state is read, and the rules that confirm or fail a write; `master.go` is the "All devices" power |
 | `internal/elgato/` | HTTP client for one light |
 | `internal/philips/` | Encrypted CoAP client for the fan. `client.go` is the socket, handshake and receive loop; `status.go` the status reads; `write.go` the write queue; `state.go` the settings and the list of allowed values |
 | `internal/config/` | Config schema and default file, loading, directories, state file |
@@ -77,7 +77,7 @@ CASTLE_LIVE_WRITE=1 go test -tags live -count=1 -v -run LiveWrite ./internal/phi
 | File | Linux location | Notes |
 |---|---|---|
 | `config.cue` | `$XDG_CONFIG_HOME/castle` (`~/.config/castle`) | Written from `internal/config/default.cue` when missing, never changed after that. The only file in this directory |
-| `state.json` | `$XDG_STATE_HOME/castle` (`~/.local/state/castle`) | The "Both" switch. Never holds device state |
+| `state.json` | `$XDG_STATE_HOME/castle` (`~/.local/state/castle`) | The "Both" button in the Lights header. Never holds device state |
 | `window-state.json`, `crash.log` | Same as `state.json` | MyGo's, placed there with `App.SetPath` before `App.Run` |
 
 On macOS the directories are `~/Library/Application Support/castle/config` and `.../state`.

@@ -48,7 +48,7 @@ func TestLinkedLayout(t *testing.T) {
 	inHouse(t, true, func(h *house) {
 		h.expectText("Connecting…")
 		h.expectEnabled(linkedControls, false, false, false)
-		if !h.access(ui.RoleToggleButton, "Both On").Checked {
+		if !h.access(ui.RoleToggleButton, "Both").Checked {
 			t.Error("Both is off")
 		}
 		h.expectNoText("Left")
@@ -139,7 +139,7 @@ func TestHeaders(t *testing.T) {
 				h.expectText(tc.linked)
 				h.expectRetry("Lights", tc.retry)
 
-				h.click("Both Off")
+				h.click("Both")
 				h.expectRetry("Lights", false)
 				h.expectRetry("Left", tc.retryLeft)
 				h.expectRetry("Right", tc.retryRight)
@@ -189,7 +189,7 @@ func TestHeaderRetry(t *testing.T) {
 		h.obey(right)
 		h.expectText("Connected")
 
-		h.click("Both Off")
+		h.click("Both")
 		h.do(h.m.lights.readAll)
 		h.fail(left, errSilent)
 		h.obey(right)
@@ -202,12 +202,33 @@ func TestHeaderRetry(t *testing.T) {
 
 func TestBothSwitch(t *testing.T) {
 	inConnectedHouse(t, true, func(h *house) {
-		h.click("Both Off")
-		h.click("Both On")
-		h.click("Both On")
+		h.click("Both")
+		if h.access(ui.RoleToggleButton, "Both").Checked {
+			t.Error("Both is on after a click")
+		}
+		h.click("Both")
 		h.expectBoth("")
 		if len(h.saved) != 2 || h.saved[0].LightsLinked || !h.saved[1].LightsLinked {
 			t.Errorf("saved %+v, want off then on", h.saved)
+		}
+	})
+}
+
+func TestBothStaysUnderThePointer(t *testing.T) {
+	inHouse(t, true, func(h *house) {
+		h.connect(left)
+		h.fail(right, errSilent)
+		h.expectRetry("Lights", true)
+		if title := h.access(ui.RoleHeading, "Lights").Bounds; title.H > 40 {
+			t.Errorf("the title wraps in the narrowest window: %v", title)
+		}
+		was := h.access(ui.RoleToggleButton, "Both").Bounds
+		h.click("Both")
+		h.expectRetry("Lights", false)
+		is := h.access(ui.RoleToggleButton, "Both").Bounds
+		middle := was.Y + was.H/2
+		if is.X != was.X || is.W != was.W || middle <= is.Y || middle >= is.Y+is.H {
+			t.Errorf("Both moved from %v to %v", was, is)
 		}
 	})
 }
@@ -360,7 +381,7 @@ func TestProblemBesideControl(t *testing.T) {
 		h.expectNoText(silentProblem)
 		h.expectText("Connected")
 
-		h.click("Both Off")
+		h.click("Both")
 		h.slide("Left warmth", 0)
 		h.fail(left, errStatus)
 		h.expectText(statusProblem)

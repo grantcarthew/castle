@@ -42,16 +42,10 @@ func lightsPanel(m *Model) {
 			}
 			return m.lights.all(), true
 		}),
+		extra: func() {
+			ui.Show(func() bool { return m.phase.Get() == phaseReady }, func() { bothButton(m) })
+		},
 	}, func() {
-		ui.Row().Style(tallLine).Children(func() {
-			ui.Text("Both").Style(stretchy)
-			offOnPair("Both", func() (int, bool) {
-				if m.lightsLinked.Get() {
-					return 1, true
-				}
-				return 0, true
-			}, func() bool { return true }, func(v int) { m.linkLights(v != 0) })
-		})
 		ui.Show(m.lightsLinked, func() {
 			lightGroupControls(m.lights.all(), "")
 		}, func() {
@@ -61,6 +55,19 @@ func lightsPanel(m *Model) {
 			}
 		})
 	})
+}
+
+// The width stays the same when the label turns bold.
+var bothLook = s.Of(s.Width(64), s.Justify(s.Center), segment)
+
+// bothButton is pressed while one set of controls drives both lights. It is in
+// the header, which stays in place when the controls below it change.
+func bothButton(m *Model) {
+	ui.Button("Both").Role(ui.RoleToggleButton).
+		Tooltip("Control both lights together").
+		Style(bothLook).
+		Checked(m.lightsLinked.Get).
+		OnClick(func() { m.linkLights(!m.lightsLinked.Peek()) })
 }
 
 // lampTile shows the lights that group gives in the colour and brightness they

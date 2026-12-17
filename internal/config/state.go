@@ -13,7 +13,7 @@ const stateFile = "state.json"
 
 // State is what castle remembers between runs. It never holds device state.
 type State struct {
-	// LightsLinked is the "Both" switch: one set of controls drives both lights.
+	// LightsLinked is the "Both" button: one set of controls drives both lights.
 	LightsLinked bool `json:"lights_linked"`
 }
 

@@ -10,7 +10,7 @@ import (
 const (
 	Width     = 960
 	Height    = 560
-	MinWidth  = 660
+	MinWidth  = 700
 	MinHeight = 360
 )
 
@@ -32,7 +32,7 @@ func View(m *Model, quit func()) func() {
 	return func() {
 		ui.Shortcut(ui.Cmd, ui.KeyQ, quit)
 		ui.Column().Style(page).Children(func() {
-			ui.Show(func() bool { return m.phase.Get() == phaseFailed }, func() { failureBanner(m) })
+			ui.Show(func() bool { return m.phase.Get() == phaseFailed }, func() { failureBanner(m) }, func() { masterPower(m) })
 			ui.Row().Style(panels).Children(func() {
 				lightsPanel(m)
 				fanPanel(m)

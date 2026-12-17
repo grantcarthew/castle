@@ -6,7 +6,7 @@ See https://agents.md/ for the AGENTS.md specification.
 
 ## Status
 
-The app shell and the lights panel work: power, brightness, warmth and identify, for both lights together or each alone. The fan panel is a placeholder that shows the configured fan; castle does not talk to the fan yet.
+The app shell and the lights panel work: power, brightness, warmth and identify, for both lights together or each alone. The fan client is written and tested, but the app does not use it yet: the fan panel is a placeholder that shows the configured fan.
 
 ## Layout
 
@@ -15,6 +15,7 @@ The app shell and the lights panel work: power, brightness, warmth and identify,
 | `cmd/castle/` | Thin `main`: lock, paths, window |
 | `internal/ui/` | Model (signals), loading after the first frame, views, one file per panel, and the device controllers. `light.go` is one light's request queue and state; `lightscontroller.go` is the refresh timer and the rules for controls that drive several lights |
 | `internal/elgato/` | HTTP client for one light |
+| `internal/philips/` | Encrypted CoAP client for the fan. `client.go` is the socket, handshake and receive loop; `status.go` the status reads; `write.go` the write queue; `state.go` the settings and the list of allowed values |
 | `internal/config/` | Config schema and default file, loading, directories, state file |
 | `mygo.json`, `resources/icon.png` | App identity and build settings; placeholder icon |
 | `docs/` | Device protocol references |
@@ -46,6 +47,18 @@ CASTLE_LIVE_WRITE=1 go test -tags live -count=1 -v -run Live ./internal/elgato  
 ```
 
 To run the app without the real lights, serve the light API on 127.0.0.1 and 127.0.0.2, port 9123, and put those addresses in a scratch `config.cue` (see below).
+
+### Fan Tests
+
+The ordinary tests run the client against a fake fan, a UDP server on 127.0.0.1: see `internal/philips/fakefan_test.go`. The expected encrypted values and CoAP bytes in the tests were made offline with `aioairctrl` and `aiocoap`; do not regenerate them with castle's own code.
+
+The `live` tests follow the same rules as for the lights, including asking the user first. Even the read-only one leaves a subscription on the fan for some minutes. They send from castle's port, 25683, so close Castle first. The write test changes the speed, then puts the mode and power back; it writes nothing if the fan does not report its state. The fan often leaves status reads unanswered, so a failure with "did not report its state" is usually the fan: run it again.
+
+```bash
+export CASTLE_LIVE_FAN=172.30.1.228
+go test -tags live -count=1 -v -run LiveRead ./internal/philips                        # read-only
+CASTLE_LIVE_WRITE=1 go test -tags live -count=1 -v -run LiveWrite ./internal/philips   # changes the fan
+```
 
 ## Files at Run Time
 
@@ -99,15 +112,18 @@ Essentials:
 - Protocol: Philips encrypted CoAP on UDP 5683, no TCP ports, no LAN authentication
 - Power: write `D03102` = 1 (on) or 0 (off). Power on restores the previous mode
 - The fan replies `{"status":"success"}` to every write, valid or not. Verify by reading status
-- About half of requests can be dropped. Use timeouts (about 45 s per attempt in testing) and up to 3 retries
-- Do not hold or repeatedly reopen status-observe subscriptions; stale ones block status reads until the fan is power-cycled
+- The sync handshake is the liveness check: it answers in under 0.2 s whatever status does. Castle allows 1 s per attempt and three attempts
+- Status is unreliable: replies took 3 to 10 s on 2026-12-12, and on 2026-12-17 only 4 of 17 reads (three attempts each) got any reply, in 7 to 39 s, while handshakes and writes always did. Waiting longer without repeating the request did not help. The cause is not known. After a write the fan often sends its state unasked within about 2 s. Castle allows 15 s per attempt and three attempts. Silence after a good handshake means "state unknown", not "unreachable", and writes still work
+- Writes are acknowledged at once. Castle allows 3 s per attempt and up to three retries, with a new handshake before each. Writes never wait for status reads
+- Every status read is a subscription that cannot be cancelled; Observe=1, resets and closing the socket do not work. Always read from the one local port with the one fixed token, so that a read replaces the last subscription. Do not read status on a timer
 - Write only the keys documented as tested. Writing unknown or report-only keys has desynced the fan before
 
 Protocol implementation:
 
-- The only working client so far is the Python `aioairctrl` 0.3.1 (https://github.com/kongo09/aioairctrl, local copy in `.agents/context/aioairctrl`). Castle needs a Go port of its sync handshake, encryption and request format
-- No Go library for this protocol is known. Choice of Go CoAP library is undecided; `plgd-dev/go-coap` (clone in `.agents/context/go-coap`) is the main candidate
-- Use `aioairctrl` as the reference for behaviour and for manual testing:
+- `internal/philips` is a hand-written client over `net.UDPConn`, ported from the Python `aioairctrl` 0.3.1 (https://github.com/kongo09/aioairctrl, local copy in `.agents/context/aioairctrl`). It uses no CoAP library, because castle must control the tokens, source port, retries and non-confirmable messages exactly. `plgd-dev/go-coap` (clone in `.agents/context/go-coap`) is the fallback; ask the user before switching
+- The client refuses any key or value not in its allowed list (`allowed` in `state.go`) and sends nothing
+- A reading can speak against a write only if its `Requested` time is after the write's `Replied` time
+- Use `aioairctrl` as the reference for behaviour and for manual testing. It sends from a random port, so each status read with it leaves another subscription on the fan:
 
 ```bash
 uvx aioairctrl -H 172.30.1.228 status --json

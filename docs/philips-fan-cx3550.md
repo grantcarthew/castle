@@ -191,7 +191,7 @@ for n in 1 2 3; do timeout 45 uvx aioairctrl -H $FAN set -I D03102=1 && break; d
 
 ## Behaviour and Pitfalls
 
-- **Dropped requests.** About half of all requests can go unanswered, especially in sleep mode. Use a 45-second timeout and up to three tries. On 2026-12-12 a successful status read took 3 to 10 s on its first attempt, and about a third of attempts got no reply and succeeded on the next. A 15 s attempt with three tries fits.
+- **Dropped requests.** About half of all requests can go unanswered, especially in sleep mode. Use a 45-second timeout and up to three tries. On 2026-12-12 a successful status read took 3 to 10 s on its first attempt, and about a third of attempts got no reply and succeeded on the next. On 2026-12-17 status did much worse: 4 of 17 reads of three 15 s attempts each got a reply, after 6.6, 20.3, 38.9 and 29.1 s. One request followed by 90 s of listening did no better (1 of 4), so the retry is not the cause.
 - **The handshake and writes stay fast.** The sync handshake answered in 0.02 to 0.18 s in every session on 2026-12-12, including while status reads got no reply at all. Writes were acknowledged at once. The handshake is the best liveness signal; it says nothing about whether status will answer.
 - **Status answers only Observe requests.** A plain GET of `/sys/dev/status` with no Observe option got no reply in 45 s while the same fan answered an Observe GET. A status read is therefore always a subscription. The reply is one datagram of 1,320 bytes (no IP fragmentation) with `Max-Age: 60`.
 - **Status can go silent while the fan is reachable.** On 2026-12-12 the fan answered the handshake but no status request while it was off for hours, after the owner unplugged and replugged it (it came back off), and after the owner turned it on with its button (the app showed On and Sleep). It answered within 11 s once the owner set speed 2. A packet capture showed the fan receiving the request and sending nothing: no reply, no fragments, no retransmits. The cause is not proven. Sleep is a suspect, but the 2026-12-10 log shows reads working in Sleep (possibly through an observer that was already open). Treat any silence as "state unknown", not as "unreachable".
@@ -201,6 +201,7 @@ for n in 1 2 3; do timeout 45 uvx aioairctrl -H $FAN set -I D03102=1 && break; d
 - **Rotation's command and reported values differ.** Writing the reported value, 23040, is ignored. Only 17242 turns rotation on. Both values have 0x5A (90) in one byte, which is probably the 90° sweep angle.
 - **Writing unknown or report-only keys can desync the fan.** Writing `D03105` changed its reported value without any physical effect. Writing 23040 to `D0320F` didn't start rotation and seems to have left rotation in a state the app couldn't recover from. Restarting the Air+ app and power-cycling the fan fixed it. Write only the keys in the control table above.
 - **Stale subscriptions may block reads.** `status` and `status-observe` subscribe to updates on the fan, and a subscription cannot be cancelled (see above). Restarting `status-observe` every 2 minutes appears to have filled the fan's subscriber list on 2026-12-10: status reads then timed out every time, while syncing and writing still worked. Turning the fan off and on from the network cleared it. The 2026-12-12 findings show status can also go silent for other reasons, and that off-then-on from the network coincided with a change of mode. The subscriber-limit explanation is therefore unproven. Either way, use one fixed source port and token so a client never adds subscriptions, and don't repeatedly reconnect an observer with new ones.
+- **Writes bring a push.** On 2026-12-17 all four mode writes were followed by a push with the new mode, two of them timed at under 0.5 s after the reply. A status reply had come shortly before each time, so a subscription was probably live. This is a better sign that a write worked than a status read, which often gets no reply.
 - **Silent observer stalls.** A long-running `status-observe` session can stop delivering updates without exiting. A direct `status` read is the reliable check.
 - **App changes may arrive late.** A rotation-off sent from the app showed up locally about a minute later, probably because it went through the Philips cloud.
 - **Sleep mode** turns off the button LEDs and the beep (`D03130` goes to 0) and runs slowly (`D0310D` reads 1). Leaving sleep mode restores the LEDs and sets `D03130` back to 100.
@@ -252,6 +253,20 @@ The rows below are from 2026-12-12, from this host (172.30.1.50, wired). "Probe"
 | — | Probe: rebind both of those ports 2 to 4 min later, listen 22 s each | Network | The RST test's port was silent. The other port got one packet at 4.9 s |
 | — | Probe: three launches from one port with one token, then listen 70 s | Network | Subscribe replies after 3.2 s, 17.4 s (second try) and 16.5 s (second try). Two notifications in 70 s (17.4 and 37.1 s): one stream, not three |
 
+The rows below are from 2026-12-17, from a host on WiFi (172.30.1.247), with castle's own client (`internal/philips`), port 25683 and one fixed token. A read is up to three attempts of 15 s. Every handshake answered, in 0.01 to 0.11 s.
+
+| Time | Action | Source | Result |
+|---|---|---|---|
+| before 11:22 | 2 reads, fan on, mode not known | Network | No reply. A socket trace of the second shows no packet from the fan but the handshake replies |
+| 11:58 | Owner had set speed 2. 2 reads | Network | Replies after 6.6 s and 20.3 s |
+| 11:58 to 12:00 | Speed 1, read, speed 2, read | Network | Both writes took effect: pushes showed each new mode within about 2 s. Neither read got a reply |
+| 12:00 | 2 reads, no writes | Network | Reply after 38.9 s, then none |
+| 12:16 | 4 times: one status request, then listen 90 s | Network | No reply three times. The fourth replied after 22.2 s, with no push in the 68 s after it |
+| — | 40 pings each of 56, 600 and 1,335 bytes | Network | All answered, so large packets are not generally lost |
+| to 13:01 | 6 reads, three back to back, then three with pauses after 3 min of rest | Network | No reply |
+| 13:04 | Owner had set speed 3, then 2. 3 reads | Network | No reply twice, then a reply after 29.1 s |
+| 13:06 | Speed 1, then speed 2 | Network | Pushes showed each new mode 0.22 s and 0.40 s after the write's reply |
+
 ## Open Questions
 
 - What `D03105` does on this model.
@@ -261,6 +276,7 @@ The rows below are from 2026-12-12, from this host (172.30.1.50, wired). "Probe"
 - How the app's scheduler works, and whether its schedules are stored on the fan or in the cloud.
 - Whether the fan keeps working locally with its internet access blocked.
 - The fan's subscriber limit, and exactly how long an abandoned subscription lasts (a few minutes, not measured).
+- Whether the link matters: status answered far more often on 2026-12-12, from a wired host, than on 2026-12-17, from one on WiFi.
 - What makes status go silent: the off state, Sleep, or the time since power-on. Needs a controlled test that changes the mode with a confirmed write for each step, reading status between steps.
 - Whether mode, rotation, timer and beep writes take effect while the fan is off or in Sleep.
 - Whether power-on with `D03102=1` always restores the previous mode, including Sleep.
@@ -274,7 +290,8 @@ The rows below are from 2026-12-12, from this host (172.30.1.50, wired). "Probe"
 5. **Client design for castle:**
    - Use the sync handshake as the liveness check. It answers in under 0.2 s whatever the status does.
    - Read status with an Observe=0 GET from one fixed UDP source port with one fixed token, so a read replaces the previous subscription and none accumulate.
-   - Allow 15 s per attempt and up to three attempts for a status read.
+   - Allow 15 s per attempt and up to three attempts for a status read, and expect many reads to fail even so.
+   - Take a push that arrives after a write and shows the new value as confirmation of it.
    - Treat a silent status read after a good handshake as "state unknown", and keep writes available.
    - Never rely on cancelling a subscription. Observe=1, RST and closing the socket all fail.
 

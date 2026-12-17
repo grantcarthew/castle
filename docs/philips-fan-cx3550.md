@@ -202,6 +202,13 @@ for n in 1 2 3; do timeout 45 uvx aioairctrl -H $FAN set -I D03102=1 && break; d
 - **Writing unknown or report-only keys can desync the fan.** Writing `D03105` changed its reported value without any physical effect. Writing 23040 to `D0320F` didn't start rotation and seems to have left rotation in a state the app couldn't recover from. Restarting the Air+ app and power-cycling the fan fixed it. Write only the keys in the control table above.
 - **Stale subscriptions may block reads.** `status` and `status-observe` subscribe to updates on the fan, and a subscription cannot be cancelled (see above). Restarting `status-observe` every 2 minutes appears to have filled the fan's subscriber list on 2026-12-10: status reads then timed out every time, while syncing and writing still worked. Turning the fan off and on from the network cleared it. The 2026-12-12 findings show status can also go silent for other reasons, and that off-then-on from the network coincided with a change of mode. The subscriber-limit explanation is therefore unproven. Either way, use one fixed source port and token so a client never adds subscriptions, and don't repeatedly reconnect an observer with new ones.
 - **Writes bring a push.** On 2026-12-17 all four mode writes were followed by a push with the new mode, two of them timed at under 0.5 s after the reply. A status reply had come shortly before each time, so a subscription was probably live. This is a better sign that a write worked than a status read, which often gets no reply.
+- **Pushes follow a write even when reads are silent.** In the afternoon of 2026-12-17 every write castle sent was followed by a push with the new value, except two that were sent in a burst and shared one, and one whose push was unreadable. Most came 0.06 to 0.4 s after the reply. Twice this followed three silent reads in a row, so a silent read does not show that pushes have stopped. The regular 20 s pushes did not come: two 90 s periods of listening, each straight after a status reply, got nothing.
+- **The first push after a write can show the old value.** After a mode write, up to two pushes still showed the previous mode for about 0.2 s before one showed the new mode. Do not take a disagreeing push as a sign that a write failed.
+- **A push can answer a status read.** They share a token, so a write sent during a read usually ends the read within 0.4 s, with the state pushed for the write.
+- **A push can be unreadable.** One push, after a timer write in Sleep, had a zero byte where hex was expected. The cause is not known. The next push was good.
+- **Writes work while a status read is unanswered.** Ten of ten rotation writes sent 0.2 s after a status request were answered in under 0.12 s with no retry, and took effect.
+- **Writes work while the fan is off.** Rotation, timer and beep writes are stored at once and kept at power on; the fan starts to rotate only when it is turned on. The timer counts down while the fan is off. What happens if it runs out then is not tested. A mode command turns the fan on in that mode.
+- **Writes work in Sleep.** Rotation, timer and beep writes take effect at once and the fan stays in Sleep. A speed command leaves Sleep.
 - **Silent observer stalls.** A long-running `status-observe` session can stop delivering updates without exiting. A direct `status` read is the reliable check.
 - **App changes may arrive late.** A rotation-off sent from the app showed up locally about a minute later, probably because it went through the Philips cloud.
 - **Sleep mode** turns off the button LEDs and the beep (`D03130` goes to 0) and runs slowly (`D0310D` reads 1). Leaving sleep mode restores the LEDs and sets `D03130` back to 100.
@@ -267,6 +274,31 @@ The rows below are from 2026-12-17, from a host on WiFi (172.30.1.247), with cas
 | 13:04 | Owner had set speed 3, then 2. 3 reads | Network | No reply twice, then a reply after 29.1 s |
 | 13:06 | Speed 1, then speed 2 | Network | Pushes showed each new mode 0.22 s and 0.40 s after the write's reply |
 
+The rows below are from the afternoon of 2026-12-17, from the same WiFi host, port and token, with castle's own client (ticket `castle-f9n4`). The owner watched the fan and the Air+ app from 16:59 and confirmed the effects of the writes. "Push" times are after the fan's reply to the write.
+
+| Time | Action | Source | Result |
+|---|---|---|---|
+| 13:40 | Speed 2. 6 reads of up to three 15 s attempts | Network | 2 replies, after 39.8 and 15.9 s |
+| 13:44 | 10 launches in 5 min, one read each, closed on the reply or after 30 s | Network | 2 replies, after 26.8 and 25.9 s |
+| 13:49 | Listen 90 s without a status request | Network | No push |
+| 13:50 | 6 reads | Network | 2 replies, after 14.8 and 15.6 s |
+| 13:54 | 10 launches again, then listen 90 s | Network | 2 replies, after 15.2 and 25.8 s. No push |
+| 16:59 | Rotation on, off, on, off, on within 2 s, each 0.2 s after a status request | Network | Replies in 0.02 to 0.12 s, each before any status. A push with the new value about 0.1 to 0.2 s later |
+| 17:00 | Rotation off, on, off, on, off, 15 s apart, each 0.2 s after a status request | Network | Replies in about 0.11 s. Pushes after 0.14 to 0.29 s. All five seen on the fan |
+| 17:07 | 3 reads at speed 2 | Network | No reply |
+| 17:09 | Off, on 30 s later | Network | Speed 2 again; rotation off, beep on and timer off all unchanged. Pushes after 0.10 s |
+| 17:11 | 3 reads at speed 2 | Network | No reply twice, then a reply after 37.5 s |
+| 17:13 | Off, rotation on, power on | Network | Push showed rotation on while off (0.10 s). No movement until power on, then it rotated |
+| 17:15 | Off, timer 1h, power on | Network | Push showed the timer while off (0.14 s), 59 min left 16 s later. Still running after power on |
+| 17:18 | Off, beep off, power on | Network | Push showed beep off while off (0.12 s). Still off after power on |
+| 17:20 | Off, speed 1 command | Network | Fan came on at speed 1. Pushes showed on and mode 2 at 0.06 and 0.16 s, mode 1 at 0.28 s |
+| 17:22 | 3 reads at speed 2 | Network | No reply |
+| 17:24 | Sleep | Network | Push showed Sleep after 0.35 s, beep off after 0.46 s |
+| 17:24 | Rotation on, in Sleep | Network | Push after 0.11 s; the fan rotated and stayed in Sleep |
+| 17:25 | Timer 1h, in Sleep | Network | An unreadable push after 0.14 s. The next push, after the beep write, showed the timer |
+| 17:25 | Beep on, in Sleep | Network | Push after 0.27 s; stayed in Sleep |
+| 17:25 | Speed 2 command | Network | Left Sleep. Pushes showed mode 17 at 0.22 s, mode 2 at 0.38 s |
+
 ## Open Questions
 
 - What `D03105` does on this model.
@@ -275,10 +307,12 @@ The rows below are from 2026-12-17, from a host on WiFi (172.30.1.247), with cas
 - Whether a rotation value other than 17242 (for example 0x43 in the high byte with a different angle in the low byte) changes the sweep angle. Not tested, because bad writes can desync the fan. Home Assistant has an oscillation-angle number entity (30–350°, step 5, `NUMBER_TYPES`) for other NEW2 models, but the CX3550 class doesn't use it. Other models use different rotation "on" values (17920, 45, 17222), so the encoding varies by model.
 - How the app's scheduler works, and whether its schedules are stored on the fan or in the cloud.
 - Whether the fan keeps working locally with its internet access blocked.
+- Whether one port and one token still leave a single subscription after many launches. On 2026-12-17 too few launches got a reply (2 of 10, twice) and no regular push came, so there was nothing to count. Nothing showed more than one stream, and reads worked as well after the launches as before.
 - The fan's subscriber limit, and exactly how long an abandoned subscription lasts (a few minutes, not measured).
 - Whether the link matters: status answered far more often on 2026-12-12, from a wired host, than on 2026-12-17, from one on WiFi.
 - What makes status go silent: the off state, Sleep, or the time since power-on. Needs a controlled test that changes the mode with a confirmed write for each step, reading status between steps.
-- Whether mode, rotation, timer and beep writes take effect while the fan is off or in Sleep.
+- What happens when the timer runs out while the fan is off.
+- Why some pushes are unreadable.
 - Whether power-on with `D03102=1` always restores the previous mode, including Sleep.
 
 ## Recommendations

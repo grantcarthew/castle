@@ -10,7 +10,7 @@ import (
 const (
 	Width     = 1520
 	Height    = 960
-	MinWidth  = 560
+	MinWidth  = 660
 	MinHeight = 360
 )
 
@@ -68,14 +68,5 @@ func devicePanel(m *Model, h header, ready func()) {
 				}).Style(muted)
 			})
 		})
-	})
-}
-
-// deviceEntry puts the address under the name, as either may be long enough to
-// need the panel's whole width.
-func deviceEntry(name, address func() string) {
-	ui.Column().Children(func() {
-		ui.Text(name)
-		ui.Text(address).Style(muted)
 	})
 }

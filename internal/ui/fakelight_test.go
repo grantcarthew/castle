@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/grantcarthew/castle/internal/config"
 	"github.com/grantcarthew/castle/internal/elgato"
+	"github.com/grantcarthew/castle/internal/philips"
 )
 
 const (
@@ -101,12 +103,12 @@ type house struct {
 // first read.
 func inHouse(t *testing.T, linked bool, test func(h *house)) {
 	t.Helper()
-	openHouse(t, linked, false, test)
+	openHouse(t, linked, false, noFan, test)
 }
 
 // openHouse is inHouse with a window that may have gained the focus before the
-// configuration was loaded, as it does at launch.
-func openHouse(t *testing.T, linked, focused bool, test func(h *house)) {
+// configuration was loaded, as it does at launch, and with a fan.
+func openHouse(t *testing.T, linked, focused bool, openFan OpenFan, test func(h *house)) {
 	t.Helper()
 	synctest.Test(t, func(t *testing.T) {
 		h := &house{
@@ -114,7 +116,7 @@ func openHouse(t *testing.T, linked, focused bool, test func(h *house)) {
 			fakes:  map[string]*fakeLight{left: {}, right: {}},
 			states: map[string]elgato.State{left: leftState, right: rightState},
 		}
-		h.m = NewModel(func(address string) LightClient { return h.fakes[address] })
+		h.m = NewModel(func(address string) LightClient { return h.fakes[address] }, openFan)
 		h.m.lightsLinked.Set(linked)
 		h.m.saveState = func(st config.State) error {
 			h.saved = append(h.saved, st)
@@ -122,7 +124,7 @@ func openHouse(t *testing.T, linked, focused bool, test func(h *house)) {
 		}
 		h.tt = newTester(t, h.m, func() {})
 		h.m.SetFocused(focused)
-		h.m.configured(config.Config{Lights: [2]config.Light{{Label: left, Address: left}, {Label: right, Address: right}}, Fan: config.Fan{Address: "192.0.2.3"}}, h.update)
+		h.m.configured(config.Config{Lights: [2]config.Light{{Label: left, Address: left}, {Label: right, Address: right}}, Fan: config.Fan{Address: "192.0.2.3", LocalPort: 25683}}, h.update)
 		h.settle()
 		defer h.close()
 		test(h)
@@ -337,6 +339,12 @@ func (h *house) expectLink(name string, want link) {
 	if got := h.light(name).link.Peek(); got != want {
 		h.Errorf("%s has link state %d, want %d", name, got, want)
 	}
+}
+
+// noFan is for a test that is not about the fan. The fan panel then shows none
+// of the texts that the lights panel does.
+func noFan(string, int, func(philips.Reading, error)) (FanClient, error) {
+	return nil, errors.New("this house has no fan")
 }
 
 // noClients is for a test that is not about the lights, which never answer.

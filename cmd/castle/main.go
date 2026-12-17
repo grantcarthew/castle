@@ -11,6 +11,7 @@ import (
 
 	"github.com/grantcarthew/castle/internal/config"
 	"github.com/grantcarthew/castle/internal/elgato"
+	"github.com/grantcarthew/castle/internal/philips"
 	"github.com/grantcarthew/castle/internal/ui"
 )
 
@@ -43,7 +44,7 @@ func run() error {
 	mygo.App.SetPath(mygo.PathLogs, mygoDir)
 
 	mygo.App.WhenReady(func() {
-		model := ui.NewModel(func(address string) ui.LightClient { return elgato.New(address) })
+		model := ui.NewModel(func(address string) ui.LightClient { return elgato.New(address) }, openFan)
 		win := mygo.NewWindow(mygo.WindowOptions{
 			Title:     "Castle",
 			Width:     ui.Width,
@@ -70,6 +71,15 @@ func run() error {
 		})
 	})
 	return mygo.App.Run()
+}
+
+func openFan(address string, localPort int, pushed func(philips.Reading, error)) (ui.FanClient, error) {
+	client, err := philips.Open(address, localPort, pushed)
+	if err != nil {
+		// Not client: a nil *philips.Client in the interface would not be nil.
+		return nil, err
+	}
+	return client, nil
 }
 
 // preferCPURenderer has MyGo draw without the GPU, whose set-up takes longer

@@ -402,7 +402,7 @@ func TestRefreshAfterBlur(t *testing.T) {
 }
 
 func TestFocusBeforeConfiguration(t *testing.T) {
-	openHouse(t, true, true, func(h *house) {
+	openHouse(t, true, true, noFan, func(h *house) {
 		h.connect(left)
 		h.connect(right)
 		h.pass(refreshInterval - time.Second)

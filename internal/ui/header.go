@@ -11,24 +11,20 @@ type header struct {
 	level int
 	size  float32
 	// status gives the status line, with none shown while it is empty.
-	// unreachable says when to offer reconnect. All three are nil for a device
-	// that has no status.
-	status      func() string
-	unreachable func() bool
-	reconnect   func()
+	// canRetry says when to offer retry.
+	status   func() string
+	canRetry func() bool
+	retry    func()
 }
 
 func deviceHeader(h header) {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
 		ui.Text(h.name).Role(ui.RoleHeading).Level(h.level).Style(s.FontSize(h.size), strong)
-		if h.status == nil {
-			return
-		}
 		ui.Show(func() bool { return h.status() != "" }, func() {
-			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-				ui.Text(h.status).Role(ui.RoleStatus).Style(muted, s.Grow(1), s.Basis(0), s.MinWidth(0))
-				ui.Show(h.unreachable, func() {
-					ui.Button("Retry").Label("Retry " + h.name).OnClick(h.reconnect)
+			ui.Row().Style(tallLine).Children(func() {
+				ui.Text(h.status).Role(ui.RoleStatus).Style(muted, stretchy)
+				ui.Show(h.canRetry, func() {
+					ui.Button("Retry").Label("Retry " + h.name).OnClick(h.retry)
 				})
 			})
 		})

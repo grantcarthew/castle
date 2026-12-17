@@ -19,15 +19,7 @@ const (
 	kelvinStep = 50
 )
 
-var (
-	wide     = s.Of(s.Width(s.Fill))
-	section  = s.Of(wide, s.Gap(12))
-	control  = s.Of(wide, s.Gap(4))
-	line     = s.Of(wide, s.Gap(8), s.Align(s.Center))
-	stretchy = s.Of(s.Grow(1), s.Basis(0), s.MinWidth(0))
-	// spinnerSlot keeps its size while empty, so nothing moves.
-	spinnerSlot = s.Of(s.Width(16), s.Height(16), s.NoShrink(true))
-)
+var section = s.Of(wide, s.Gap(12))
 
 func lightsPanel(m *Model) {
 	// The controller is there once the phase is ready.
@@ -40,8 +32,8 @@ func lightsPanel(m *Model) {
 			}
 			return m.lights.all().status()
 		},
-		unreachable: func() bool { return linked() && m.lights.all().unreachable() },
-		reconnect:   func() { m.lights.all().reconnect() },
+		canRetry: func() bool { return linked() && m.lights.all().unreachable() },
+		retry:    func() { m.lights.all().reconnect() },
 	}, func() {
 		ui.Row().Style(line).Children(func() {
 			ui.Text("Both").Style(stretchy)
@@ -62,7 +54,7 @@ func lightSection(g lightGroup, label string) {
 	ui.Column().Role(ui.RoleGroup).Label(label + " light").Style(section).Children(func() {
 		deviceHeader(header{
 			name: label, level: 2, size: 16,
-			status: g.status, unreachable: g.unreachable, reconnect: g.reconnect,
+			status: g.status, canRetry: g.unreachable, retry: g.reconnect,
 		})
 		lightGroupControls(g, label)
 	})
@@ -193,17 +185,9 @@ func identifyControl(g lightGroup, name string) {
 }
 
 func pendingSpinner(g lightGroup, c lightControl, name string) {
-	ui.Box().Style(spinnerSlot).Children(func() {
-		ui.Show(func() bool { return g.pending(c) }, func() { ui.Spinner().Label(name + " pending") })
-	})
+	spinnerBox(func() bool { return g.pending(c) }, name)
 }
 
 func controlProblem(g lightGroup, c lightControl, name string) {
-	ui.Show(func() bool { return g.problem(c) != "" }, func() {
-		ui.Row().Style(line).Children(func() {
-			ui.Text(func() string { return g.problem(c) }).Role(ui.RoleAlert).
-				Style(stretchy, s.TextColor(s.Palette.Danger))
-			ui.Button("Retry").Label("Retry " + name).OnClick(func() { g.retry(c) })
-		})
-	})
+	problemRow(func() string { return g.problem(c) }, name, func() bool { return true }, func() { g.retry(c) })
 }

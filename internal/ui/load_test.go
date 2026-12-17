@@ -10,7 +10,7 @@ import (
 
 func TestLoad(t *testing.T) {
 	const (
-		ready   = "172.30.1.228"
+		ready   = "Connecting…"
 		failed  = "No configuration"
 		damaged = "lights: ["
 	)
@@ -32,7 +32,7 @@ func TestLoad(t *testing.T) {
 			paths := config.Paths{Config: t.TempDir(), State: t.TempDir()}
 			write(t, filepath.Join(paths.Config, "config.cue"), tc.config)
 			write(t, filepath.Join(paths.State, "state.json"), tc.state)
-			m := NewModel(noClients)
+			m := NewModel(noClients, noFan)
 			tt := newTester(t, m, func() {})
 
 			var updates []func()

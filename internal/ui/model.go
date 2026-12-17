@@ -29,42 +29,47 @@ type failure struct {
 // on the main thread, as through mygo.Window.Update.
 type Model struct {
 	phase        *ui.Signal[phase]
-	config       *ui.Signal[config.Config]
 	failure      *ui.Signal[failure]
 	lightsLinked *ui.Signal[bool]
 
-	// lights is nil until the configuration is loaded.
+	// The controllers are nil until the configuration is loaded.
 	lights    *lightsController
+	fan       *fanController
 	newLight  func(address string) LightClient
+	openFan   OpenFan
 	saveState func(config.State) error
 	focused   bool
 }
 
 // NewModel returns the state of a window whose files are not loaded yet.
-// newLight makes the client of the light at an address.
-func NewModel(newLight func(address string) LightClient) *Model {
+// newLight makes the client of the light at an address, and openFan that of the
+// fan.
+func NewModel(newLight func(address string) LightClient, openFan OpenFan) *Model {
 	return &Model{
 		newLight:     newLight,
+		openFan:      openFan,
 		saveState:    func(config.State) error { return nil },
 		phase:        ui.NewSignal(phaseLoading),
-		config:       ui.NewSignal(config.Config{}),
 		failure:      ui.NewSignal(failure{}),
 		lightsLinked: ui.NewSignal(config.DefaultState().LightsLinked),
 	}
 }
 
-// configured shows a loaded configuration and starts on its devices. update
+// configured starts on the devices of a loaded configuration. update
 // must run its argument on the main thread.
 func (m *Model) configured(cfg config.Config, update func(func())) {
-	m.config.Set(cfg)
 	m.lights = newLightsController(cfg.Lights[:], m.newLight, update)
 	m.lights.readAll()
 	m.lights.setRefreshing(m.focused)
+	m.fan = newFanController(cfg.Fan, m.openFan, update)
+	m.fan.setFocused(m.focused)
+	m.fan.connect()
 	m.phase.Set(phaseReady)
 }
 
-// SetFocused tells whether the window has the focus. The devices are read when
-// it gains it and from time to time while it keeps it.
+// SetFocused tells whether the window has the focus. The lights are read when
+// it gains it and from time to time while it keeps it. The fan is not, as each
+// read of it is a subscription that cannot be cancelled.
 func (m *Model) SetFocused(focused bool) {
 	if focused == m.focused {
 		return
@@ -77,6 +82,7 @@ func (m *Model) SetFocused(focused bool) {
 		m.lights.readAll()
 	}
 	m.lights.setRefreshing(focused)
+	m.fan.setFocused(focused)
 }
 
 // linkChanged remembers the "Both" switch.

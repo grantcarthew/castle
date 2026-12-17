@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/grantcarthew/castle/internal/config"
+	"github.com/grantcarthew/castle/internal/philips"
 )
 
 func newTester(t *testing.T, m *Model, quit func()) *ui.Tester {
@@ -28,7 +29,7 @@ func newTester(t *testing.T, m *Model, quit func()) *ui.Tester {
 }
 
 func TestWindowBeforeLoading(t *testing.T) {
-	tt := newTester(t, NewModel(noClients), func() {})
+	tt := newTester(t, NewModel(noClients, noFan), func() {})
 	for _, want := range []string{"Lights", "Fan", "Loading…"} {
 		if !tt.HasExactText(want) {
 			t.Errorf("no %q in %q", want, tt.Texts())
@@ -44,7 +45,7 @@ func TestWindowBeforeLoading(t *testing.T) {
 func TestConfigured(t *testing.T) {
 	inHouse(t, true, func(h *house) {
 		h.expectText("Connecting…")
-		h.expectText("192.0.2.3")
+		h.expectText("this house has no fan")
 		h.expectNoText("Loading…")
 	})
 }
@@ -67,7 +68,7 @@ func TestFailed(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			m := NewModel(noClients)
+			m := NewModel(noClients, noFan)
 			tt := newTester(t, m, func() {})
 			m.Failed(tc.err)
 			tt.Frame()
@@ -82,7 +83,7 @@ func TestFailed(t *testing.T) {
 
 func TestQuitShortcut(t *testing.T) {
 	quits := 0
-	tt := newTester(t, NewModel(noClients), func() { quits++ })
+	tt := newTester(t, NewModel(noClients, noFan), func() { quits++ })
 	tt.Key(ui.Cmd, ui.KeyQ)
 	if quits != 1 {
 		t.Errorf("quit ran %d times, want 1", quits)
@@ -90,7 +91,7 @@ func TestQuitShortcut(t *testing.T) {
 }
 
 func TestLongErrorListLeavesRoomForPanels(t *testing.T) {
-	m := NewModel(noClients)
+	m := NewModel(noClients, noFan)
 	tt := newTester(t, m, func() {})
 	problems := make([]config.Problem, 30)
 	for i := range problems {
@@ -111,17 +112,18 @@ func TestLongErrorListLeavesRoomForPanels(t *testing.T) {
 func TestLongNamesStayInTheirPanel(t *testing.T) {
 	const (
 		label   = "The light on the shelf behind the desk that nobody has used since winter"
-		address = "a-very-long-fan-host-name.living-room.home.example.net"
+		problem = "opening UDP port 25683: listen udp :25683: bind: a reason that goes on and on"
 	)
-	m := NewModel(noClients)
+	m := NewModel(noClients, func(string, int, func(philips.Reading, error)) (FanClient, error) {
+		return nil, errors.New(problem)
+	})
 	m.lightsLinked.Set(false)
 	tt := newTester(t, m, func() {})
 	m.configured(config.Config{
 		Lights: [2]config.Light{{Label: label, Address: "a"}, {Label: "B", Address: "b"}},
-		Fan:    config.Fan{Address: address},
 	}, func(func()) {})
 	tt.Frame()
-	for text, name := range map[string]string{label: "Lights panel", address: "Fan panel"} {
+	for text, name := range map[string]string{label: "Lights panel", problem: "Fan panel"} {
 		panel, okPanel := tt.Find(name)
 		box, okBox := tt.Find(text)
 		if !okPanel || !okBox {

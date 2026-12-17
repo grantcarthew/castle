@@ -6,14 +6,14 @@ See https://agents.md/ for the AGENTS.md specification.
 
 ## Status
 
-The app shell and the lights panel work: power, brightness, warmth and identify, for both lights together or each alone. The fan client is written and tested, but the app does not use it yet: the fan panel is a placeholder that shows the configured fan.
+The lights panel works: power, brightness, warmth and identify, for both lights together or each alone. The fan panel works: power, mode, rotation, timer and beep. The owner checked it on the real fan on 2026-12-17.
 
 ## Layout
 
 | Path | Holds |
 |---|---|
 | `cmd/castle/` | Thin `main`: lock, paths, window |
-| `internal/ui/` | Model (signals), loading after the first frame, views, one file per panel, and the device controllers. `light.go` is one light's request queue and state; `lightscontroller.go` is the refresh timer and the rules for controls that drive several lights |
+| `internal/ui/` | Model (signals), loading after the first frame, views, one file per panel, and the device controllers. `light.go` is one light's request queue and state; `lightscontroller.go` is the refresh timer and the rules for controls that drive several lights; `fancontroller.go` is the fan's state, when its state is read, and the rules that confirm or fail a write |
 | `internal/elgato/` | HTTP client for one light |
 | `internal/philips/` | Encrypted CoAP client for the fan. `client.go` is the socket, handshake and receive loop; `status.go` the status reads; `write.go` the write queue; `state.go` the settings and the list of allowed values |
 | `internal/config/` | Config schema and default file, loading, directories, state file |
@@ -50,7 +50,7 @@ To run the app without the real lights, serve the light API on 127.0.0.1 and 127
 
 ### Fan Tests
 
-The ordinary tests run the client against a fake fan, a UDP server on 127.0.0.1: see `internal/philips/fakefan_test.go`. The expected encrypted values and CoAP bytes in the tests were made offline with `aioairctrl` and `aiocoap`; do not regenerate them with castle's own code.
+The ordinary tests run the client against a fake fan, a UDP server on 127.0.0.1: see `internal/philips/fakefan_test.go`. The UI tests run the real fan controller over a fake client in the same bubble as the lights: see `withFan` in `internal/ui/fakefan_test.go`. The expected encrypted values and CoAP bytes in the tests were made offline with `aioairctrl` and `aiocoap`; do not regenerate them with castle's own code.
 
 The `live` tests follow the same rules as for the lights, including asking the user first. Even the read-only one leaves a subscription on the fan for some minutes. They send from castle's port, 25683, so close Castle first. The write test changes the speed, then puts the mode and power back; it writes nothing if the fan does not report its state. The fan often leaves status reads unanswered, so a failure with "did not report its state" is usually the fan: run it again.
 

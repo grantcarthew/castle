@@ -128,7 +128,7 @@ func withThisFan(t *testing.T, f *fakeFan, test func(h *fanHouse)) {
 	openHouse(t, true, true, f.open, func(h *house) {
 		fh := &fanHouse{house: h, fan: f, fc: h.m.fan}
 		defer fh.closeFan()
-		h.tt.Resize(Width, Height)
+		h.tt.Resize(Width, tallHeight)
 		test(fh)
 	})
 }
@@ -258,9 +258,8 @@ func (h *fanHouse) expectFan(checks, reads int, writes ...string) {
 	}
 }
 
-// expectForm checks the status line, whether it offers Retry, and which form
-// the panel has.
-func (h *fanHouse) expectForm(status string, retry, known bool) {
+// expectForm checks the status line and that Refresh can be used.
+func (h *fanHouse) expectForm(status string) {
 	h.Helper()
 	panel := h.access(ui.RoleRegion, "Fan panel").Bounds
 	got := ""
@@ -273,13 +272,15 @@ func (h *fanHouse) expectForm(status string, retry, known bool) {
 	if got != status {
 		h.Errorf("the status is %q, want %q", got, status)
 	}
-	h.expectRetry("Fan", retry)
-	for _, name := range []string{"Fan power", "Fan rotation", "Fan beep"} {
-		_, isSwitch := h.tt.AccessByRole(ui.RoleSwitch, name)
-		_, isPair := h.tt.AccessByRole(ui.RoleToggleButton, name+" On")
-		if isSwitch != known || isPair == known {
-			h.Errorf("%s is a switch: %v and buttons: %v, want known form: %v", name, isSwitch, isPair, known)
-		}
+	if a := h.access(ui.RoleButton, "Refresh Fan"); a.Disabled {
+		h.Error("Refresh is disabled")
+	}
+}
+
+func (h *fanHouse) expectRefreshing(want bool) {
+	h.Helper()
+	if _, got := h.tt.AccessByRole(ui.RoleProgress, "Fan state pending"); got != want {
+		h.Errorf("the header shows a spinner: %v, want %v", got, want)
 	}
 }
 
@@ -310,12 +311,6 @@ func (h *fanHouse) fanShows() string {
 }
 
 func (h *fanHouse) switchShows(name string) string {
-	if a, ok := h.tt.AccessByRole(ui.RoleSwitch, name); ok {
-		if a.Checked {
-			return "on"
-		}
-		return "off"
-	}
 	on, off := h.access(ui.RoleToggleButton, name+" On"), h.access(ui.RoleToggleButton, name+" Off")
 	switch {
 	case on.Checked && off.Checked:

@@ -32,12 +32,25 @@ func lightsPanel(m *Model) {
 			}
 			return m.lights.all().status()
 		},
-		canRetry: func() bool { return linked() && m.lights.all().unreachable() },
-		retry:    func() { m.lights.all().reconnect() },
+		canRetry:   func() bool { return linked() && m.lights.all().unreachable() },
+		retry:      func() { m.lights.all().reconnect() },
+		retryLabel: "Retry",
+		health:     func() health { return m.lights.all().health() },
+		tile: lampTile(func() (lightGroup, bool) {
+			if m.phase.Get() != phaseReady {
+				return lightGroup{}, false
+			}
+			return m.lights.all(), true
+		}),
 	}, func() {
-		ui.Row().Style(line).Children(func() {
+		ui.Row().Style(tallLine).Children(func() {
 			ui.Text("Both").Style(stretchy)
-			ui.Switch(m.lightsLinked, "").Label("Both").OnChange(m.linkChanged)
+			offOnPair("Both", func() (int, bool) {
+				if m.lightsLinked.Get() {
+					return 1, true
+				}
+				return 0, true
+			}, func() bool { return true }, func(v int) { m.linkLights(v != 0) })
 		})
 		ui.Show(m.lightsLinked, func() {
 			lightGroupControls(m.lights.all(), "")
@@ -50,13 +63,51 @@ func lightsPanel(m *Model) {
 	})
 }
 
+// lampTile shows the lights that group gives in the colour and brightness they
+// are set to. group gives false until there are any.
+func lampTile(group func() (lightGroup, bool)) tile {
+	return tile{icon: lampIcon, ink: lampInk, lit: func() (s.Color, float32, bool) {
+		g, ok := group()
+		if !ok || !g.isOn() {
+			return s.Color{}, 0, false
+		}
+		level, _ := g.shown(brightness)
+		return g.color(), float32(level) / elgato.MaxBrightness, true
+	}}
+}
+
+// color is the warmth of g as a colour, neutral while it is not known.
+func (g lightGroup) color() s.Color {
+	mireds, known := g.shown(warmth)
+	if !known {
+		return neutral
+	}
+	return kelvinColor(kelvinPosition(mireds))
+}
+
+// health is bad if any light of g is unreachable.
+func (g lightGroup) health() health {
+	switch {
+	case g.unreachable():
+		return healthBad
+	case g.count(linkConnected) == len(g.members):
+		return healthGood
+	default:
+		return healthWaiting
+	}
+}
+
 func lightSection(g lightGroup, label string) {
 	ui.Column().Role(ui.RoleGroup).Label(label + " light").Style(section).Children(func() {
 		deviceHeader(header{
-			name: label, level: 2, size: 16,
-			status: g.status, canRetry: g.unreachable, retry: g.reconnect,
+			name: label, level: 2, size: 16, tileSize: 36,
+			tile:   lampTile(func() (lightGroup, bool) { return g, true }),
+			health: g.health,
+			status: g.status, canRetry: g.unreachable, retry: g.reconnect, retryLabel: "Retry",
 		})
 		lightGroupControls(g, label)
+		// Only here, as it is for telling the lights apart.
+		identifyControl(g, label+" identify")
 	})
 }
 
@@ -76,6 +127,12 @@ func lightGroupControls(g lightGroup, owner string) {
 		format:   func(v int) string { return fmt.Sprintf("%d%%", v) },
 		position: func(v int) int { return v },
 		value:    func(p int) int { return p },
+		knob:     g.color,
+		paint: func(p *ui.Painter, bar ui.Rect, x float32, c s.Color) {
+			p.Fill(bar, track, trackHeight/2)
+			bar.W = x - bar.X
+			p.FillGradient(bar, ui.LinearGradient{Angle: 90, From: c.Alpha(0.35), To: c}, trackHeight/2)
+		},
 	})
 	sliderControl(g, slider{
 		control: warmth, title: "Warmth", name: name("Warmth"),
@@ -83,8 +140,11 @@ func lightGroupControls(g lightGroup, owner string) {
 		format:   func(v int) string { return fmt.Sprintf("%d K", kelvinPosition(v)) },
 		position: kelvinPosition,
 		value:    elgato.MiredsFromKelvin,
+		knob:     g.color,
+		paint: func(p *ui.Painter, bar ui.Rect, _ float32, _ s.Color) {
+			p.FillGradient(bar, warmthScale, trackHeight/2)
+		},
 	})
-	identifyControl(g, name("Identify"))
 }
 
 // kelvinPosition is the step of the warmth slider nearest to mireds.
@@ -94,21 +154,12 @@ func kelvinPosition(mireds int) int {
 }
 
 func powerControl(g lightGroup, name string) {
-	on := ui.NewSignal(false)
-	ui.Watch(g.isOn, func(v, _ bool) { on.Set(v) })
 	ui.Column().Style(control).Children(func() {
-		ui.Row().Style(line).Children(func() {
+		ui.Row().Style(tallLine).Children(func() {
 			ui.Text("Power").Style(stretchy)
 			pendingSpinner(g, power, name)
-			ui.Switch(on, "").Label(name).
-				Disabled(func() bool { return !g.enabled(power) }).
-				OnChange(func() {
-					value := 0
-					if on.Peek() {
-						value = 1
-					}
-					g.set(power, value)
-				})
+			offOnPair(name, func() (int, bool) { return g.shown(power) },
+				func() bool { return g.enabled(power) }, func(v int) { g.set(power, v) })
 		})
 		controlProblem(g, power, name)
 	})
@@ -123,7 +174,18 @@ type slider struct {
 	format          func(value int) string
 	position        func(value int) int
 	value           func(position int) int
+	// knob is the colour in the knob. paint paints the track, whose knob is at
+	// x and has the colour c.
+	knob  func() s.Color
+	paint func(p *ui.Painter, bar ui.Rect, x float32, c s.Color)
 }
+
+// warmthScale has the colour of each warmth where the slider's knob shows it.
+var warmthScale = ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
+	{Color: amber, At: 0},
+	{Color: neutral, At: float32(neutralKelvin-minKelvin) / (maxKelvin - minKelvin)},
+	{Color: daylit, At: 1},
+}}
 
 func sliderControl(g lightGroup, sl slider) {
 	position := ui.NewSignal(float64(sl.low))
@@ -148,9 +210,20 @@ func sliderControl(g lightGroup, sl slider) {
 					return "–"
 				}
 				return sl.format(v)
-			})
+			}).Style(s.FontWeight(s.Semibold))
 		})
-		ui.StepSlider(position, float64(sl.low), float64(sl.high), float64(sl.step)).
+		low, high := float64(sl.low), float64(sl.high)
+		// Draw follows no signals, so it paints what the effect below left.
+		at, knob := float32(0), neutral
+		el := ui.SliderBase(position, low, high, ui.SliderOptions{Step: float64(sl.step)})
+		ui.Effect(func() {
+			at = float32(min(max((position.Get()-low)/(high-low), 0), 1))
+			knob = sl.knob()
+			el.Repaint()
+		})
+		el.Draw(func(p *ui.Painter, r ui.Rect) {
+			drawSlider(p, r, at, knob, func(bar ui.Rect, x float32) { sl.paint(p, bar, x, knob) })
+		}).
 			Label(sl.name).
 			Description(func() string {
 				if mixed() {
@@ -158,7 +231,7 @@ func sliderControl(g lightGroup, sl slider) {
 				}
 				return ""
 			}).
-			Style(wide).
+			Style(sliderLook).
 			Disabled(func() bool { return !g.enabled(sl.control) }).
 			OnChange(func() {
 				// A drag goes on after its slider is disabled.

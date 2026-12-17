@@ -18,13 +18,13 @@ type labelled struct {
 
 var (
 	linkedControls = []labelled{
-		{ui.RoleSwitch, "Power"}, {ui.RoleSlider, "Brightness"}, {ui.RoleSlider, "Warmth"}, {ui.RoleButton, "Identify"},
+		{ui.RoleToggleButton, "Power On"}, {ui.RoleSlider, "Brightness"}, {ui.RoleSlider, "Warmth"},
 	}
 	leftControls = []labelled{
-		{ui.RoleSwitch, "Left power"}, {ui.RoleSlider, "Left brightness"}, {ui.RoleSlider, "Left warmth"}, {ui.RoleButton, "Left identify"},
+		{ui.RoleToggleButton, "Left power On"}, {ui.RoleSlider, "Left brightness"}, {ui.RoleSlider, "Left warmth"}, {ui.RoleButton, "Left identify"},
 	}
 	rightControls = []labelled{
-		{ui.RoleSwitch, "Right power"}, {ui.RoleSlider, "Right brightness"}, {ui.RoleSlider, "Right warmth"}, {ui.RoleButton, "Right identify"},
+		{ui.RoleToggleButton, "Right power On"}, {ui.RoleSlider, "Right brightness"}, {ui.RoleSlider, "Right warmth"}, {ui.RoleButton, "Right identify"},
 	}
 )
 
@@ -47,15 +47,16 @@ func (h *house) expectRetry(name string, want bool) {
 func TestLinkedLayout(t *testing.T) {
 	inHouse(t, true, func(h *house) {
 		h.expectText("Connecting…")
-		h.expectEnabled(linkedControls, false, false, false, false)
-		if !h.access(ui.RoleSwitch, "Both").Checked {
+		h.expectEnabled(linkedControls, false, false, false)
+		if !h.access(ui.RoleToggleButton, "Both On").Checked {
 			t.Error("Both is off")
 		}
 		h.expectNoText("Left")
+		h.expectNoText("Identify")
 
 		h.connect(left)
 		h.expectText("Connected, connecting to Right…")
-		h.expectEnabled(linkedControls, true, true, true, true)
+		h.expectEnabled(linkedControls, true, true, true)
 		h.expectText("14%")
 		h.expectText("4000 K")
 		h.expectNoText("mixed")
@@ -75,7 +76,7 @@ func TestLinkedLayout(t *testing.T) {
 
 func TestUnlinkedLayout(t *testing.T) {
 	inHouse(t, false, func(h *house) {
-		h.tt.Resize(Width, Height)
+		h.tt.Resize(Width, tallHeight)
 		h.expectEnabled(leftControls, false, false, false, false)
 		h.states[right] = offState
 		h.connect(left)
@@ -84,11 +85,11 @@ func TestUnlinkedLayout(t *testing.T) {
 		h.connect(right)
 		h.expectEnabled(rightControls, true, false, false, true)
 		h.expectNoText("mixed")
-		if l, r := h.access(ui.RoleSwitch, "Left power"), h.access(ui.RoleSwitch, "Right power"); l.Bounds.Y >= r.Bounds.Y || !l.Checked || r.Checked {
+		if l, r := h.access(ui.RoleToggleButton, "Left power On"), h.access(ui.RoleToggleButton, "Right power On"); l.Bounds.Y >= r.Bounds.Y || !l.Checked || r.Checked {
 			t.Errorf("want Left, on, above Right, off: %+v and %+v", l, r)
 		}
 
-		h.click("Right power")
+		h.click("Right power On")
 		h.expect(left, "")
 		h.expect(right, "set on=true")
 		h.expectEnabled(rightControls, true, true, true, true)
@@ -126,7 +127,7 @@ func TestHeaders(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			inHouse(t, true, func(h *house) {
-				h.tt.Resize(Width, Height)
+				h.tt.Resize(Width, tallHeight)
 				for name, o := range map[string]outcome{left: tc.left, right: tc.right} {
 					switch o {
 					case answers:
@@ -138,7 +139,7 @@ func TestHeaders(t *testing.T) {
 				h.expectText(tc.linked)
 				h.expectRetry("Lights", tc.retry)
 
-				h.click("Both")
+				h.click("Both Off")
 				h.expectRetry("Lights", false)
 				h.expectRetry("Left", tc.retryLeft)
 				h.expectRetry("Right", tc.retryRight)
@@ -188,7 +189,7 @@ func TestHeaderRetry(t *testing.T) {
 		h.obey(right)
 		h.expectText("Connected")
 
-		h.click("Both")
+		h.click("Both Off")
 		h.do(h.m.lights.readAll)
 		h.fail(left, errSilent)
 		h.obey(right)
@@ -201,8 +202,9 @@ func TestHeaderRetry(t *testing.T) {
 
 func TestBothSwitch(t *testing.T) {
 	inConnectedHouse(t, true, func(h *house) {
-		h.click("Both")
-		h.click("Both")
+		h.click("Both Off")
+		h.click("Both On")
+		h.click("Both On")
 		h.expectBoth("")
 		if len(h.saved) != 2 || h.saved[0].LightsLinked || !h.saved[1].LightsLinked {
 			t.Errorf("saved %+v, want off then on", h.saved)
@@ -212,15 +214,15 @@ func TestBothSwitch(t *testing.T) {
 
 func TestLinkedInput(t *testing.T) {
 	inConnectedHouse(t, true, func(h *house) {
-		h.click("Power")
+		h.click("Power Off")
 		h.expectBoth("set on=false")
-		h.expectEnabled(linkedControls, true, false, false, true)
+		h.expectEnabled(linkedControls, true, false, false)
 		if _, ok := h.tt.AccessByRole(ui.RoleProgress, "Power pending"); !ok {
 			t.Error("no spinner")
 		}
 		h.obey(left)
 		h.obey(right)
-		h.click("Power")
+		h.click("Power On")
 		h.expectBoth("set on=true")
 		h.obey(left)
 		h.obey(right)
@@ -230,8 +232,6 @@ func TestLinkedInput(t *testing.T) {
 		h.obey(left)
 		h.obey(right)
 		h.expectText("2900 K")
-		h.click("Identify")
-		h.expectBoth("identify")
 	})
 }
 
@@ -314,8 +314,8 @@ func TestLinkedWithOneLightOff(t *testing.T) {
 		h.states[right] = offState
 		h.connect(left)
 		h.connect(right)
-		h.expectEnabled(linkedControls, true, true, true, true)
-		if !h.access(ui.RoleSwitch, "Power").Checked {
+		h.expectEnabled(linkedControls, true, true, true)
+		if !h.access(ui.RoleToggleButton, "Power On").Checked {
 			t.Error("power shows off while a light is on")
 		}
 		h.slide("Brightness", 1)
@@ -325,6 +325,9 @@ func TestLinkedWithOneLightOff(t *testing.T) {
 		if h.states[right].On {
 			t.Error("the drag turned a light on")
 		}
+		// On is chosen already, and brings on the light that is off.
+		h.click("Power On")
+		h.expectBoth("set on=true")
 	})
 }
 
@@ -335,9 +338,8 @@ func TestLinkedWithOnlySecondLight(t *testing.T) {
 		h.expectText("40%")
 		h.expectText("5000 K")
 		h.expectNoText("mixed")
-		h.click("Power")
+		h.click("Power Off")
 		h.slide("Brightness", 0)
-		h.click("Identify")
 		h.expect(left, "")
 		h.expect(right, "set on=false")
 	})
@@ -358,7 +360,7 @@ func TestProblemBesideControl(t *testing.T) {
 		h.expectNoText(silentProblem)
 		h.expectText("Connected")
 
-		h.click("Both")
+		h.click("Both Off")
 		h.slide("Left warmth", 0)
 		h.fail(left, errStatus)
 		h.expectText(statusProblem)

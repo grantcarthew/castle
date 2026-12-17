@@ -16,6 +16,9 @@ const (
 	// confirmWait is how long the states the fan sends unasked have to confirm
 	// what was written, before its state is read.
 	confirmWait = 5 * time.Second
+	// nudgeWait is how long the fan gets to send its state after the beep is
+	// changed for that, before it is changed back. It took up to 0.32 s.
+	nudgeWait = time.Second
 	// recheckInterval is how often a fan that does not answer is tried again
 	// while the window is focused.
 	recheckInterval = 60 * time.Second
@@ -98,6 +101,13 @@ type fanReading struct {
 	philips.Reading
 }
 
+// nudge is a change of the beep that is to be undone, made because the fan
+// sends its state when something changes but often ignores a status read.
+type nudge struct {
+	// serial is that of the first command, and back the value to return to.
+	serial, back int
+}
+
 // statusRead is a status read that is running.
 type statusRead struct{ asked time.Time }
 
@@ -123,12 +133,14 @@ type fanController struct {
 	// writing counts the writes that have not ended.
 	writing int
 	// reading is the latest status read, nil once it has ended.
-	reading  *statusRead
+	reading *ui.Signal[*statusRead]
+	// nudging is nil unless the beep is to be put back.
+	nudging  *ui.Signal[*nudge]
 	checking bool
 	// lostAt is when the fan last failed to answer.
 	lostAt time.Time
 
-	confirm, recheck, countdown alarm
+	confirm, recheck, countdown, undo alarm
 }
 
 func newFanController(cfg config.Fan, open OpenFan, update func(func())) *fanController {
@@ -140,9 +152,12 @@ func newFanController(cfg config.Fan, open OpenFan, update func(func())) *fanCon
 		openProblem: ui.NewSignal(""),
 		confirmed:   ui.NewSignal(fanReading{}),
 		minutesLeft: ui.NewSignal(-1),
+		reading:     ui.NewSignal[*statusRead](nil),
+		nudging:     ui.NewSignal[*nudge](nil),
 		confirm:     alarm{update: update},
 		recheck:     alarm{update: update},
 		countdown:   alarm{update: update},
+		undo:        alarm{update: update},
 	}
 	for c := range fc.commands {
 		fc.commands[c] = ui.NewSignal(fanCommand{})
@@ -166,15 +181,62 @@ func (fc *fanController) connect() {
 	fc.check()
 }
 
-// retryLink does what the header's Retry is for.
-func (fc *fanController) retryLink() {
+// refresh gets the fan's state by changing the beep and changing it back. It
+// looks for a fan that did not answer instead, which is read once it does.
+func (fc *fanController) refresh() {
 	switch fc.link.Peek() {
 	case fanUnreachable, fanUnopened:
 		fc.connect()
-	case fanSilent:
-		fc.setLink(fanConnected)
-		fc.read()
+	case fanConnected, fanSilent:
+		if fc.nudging.Peek() == nil {
+			fc.nudge()
+		}
 	}
+}
+
+// nudge changes the beep. One that is not known is taken to be on, as it is
+// unless someone turned it off or the fan is in Sleep.
+func (fc *fanController) nudge() {
+	back := 1
+	if v, known := fc.shown(fanBeep); known {
+		back = v
+	}
+	fc.send(fanBeep, 1-back)
+	fc.nudging.Set(&nudge{serial: fc.choices, back: back})
+}
+
+// endNudge puts the beep back once the first change is settled. Two changes in
+// quick succession could look like none to the fan.
+func (fc *fanController) endNudge() {
+	n := fc.nudging.Peek()
+	if n == nil {
+		return
+	}
+	cmd := fc.commands[fanBeep].Peek()
+	if cmd.serial == n.serial && (cmd.phase == fanSending || cmd.phase == fanReplied) {
+		return
+	}
+	fc.putBack()
+}
+
+func (fc *fanController) putBack() {
+	n := fc.nudging.Peek()
+	if n == nil {
+		return
+	}
+	fc.dropNudge()
+	if fc.reachable() {
+		fc.send(fanBeep, n.back)
+		return
+	}
+	// Retry then sends the value to go back to.
+	fc.commands[fanBeep].Set(fanCommand{phase: fanFailed, value: n.back, problem: "The beep was not put back"})
+}
+
+// dropNudge leaves the beep to whatever took the nudge's place.
+func (fc *fanController) dropNudge() {
+	fc.undo.clear()
+	fc.nudging.Set(nil)
 }
 
 func (fc *fanController) setFocused(focused bool) {
@@ -232,13 +294,14 @@ func (fc *fanController) lost(err error) {
 	fc.setLink(fanUnreachable)
 	fc.setConfirmed(fanReading{})
 	fc.giveUpConfirming(fc.lostAt)
+	fc.endNudge()
 }
 
 // read asks for the fan's state. Every read makes the fan send its state
 // unasked for some minutes, so do not call this on a timer.
 func (fc *fanController) read() {
 	rd := &statusRead{asked: time.Now()}
-	fc.reading = rd
+	fc.reading.Set(rd)
 	client := fc.client
 	go func() {
 		r, err := client.Status(context.Background())
@@ -247,9 +310,9 @@ func (fc *fanController) read() {
 }
 
 func (fc *fanController) readDone(rd *statusRead, r philips.Reading, err error) {
-	latest := fc.reading == rd
+	latest := fc.reading.Peek() == rd
 	if latest {
-		fc.reading = nil
+		fc.reading.Set(nil)
 	}
 	switch {
 	case err == nil:
@@ -259,8 +322,9 @@ func (fc *fanController) readDone(rd *statusRead, r philips.Reading, err error) 
 	case latest:
 		// An earlier read's silence says nothing: the later one decides.
 		log.Printf("fan: %v", err)
+		// What the fan last reported still shows: it is the best guess, and the
+		// fan is often silent.
 		fc.setLink(fanSilent)
-		fc.setConfirmed(fanReading{})
 		fc.giveUpConfirming(rd.asked)
 	}
 }
@@ -286,6 +350,7 @@ func (fc *fanController) take(r philips.Reading) {
 	for c := range fanControls {
 		fc.settle(c, r)
 	}
+	fc.endNudge()
 }
 
 func (fc *fanController) setConfirmed(r fanReading) {
@@ -311,12 +376,20 @@ func (fc *fanController) countDown() {
 	}
 }
 
-// set sends value for c.
+// set sends value for c, as the user chose.
 func (fc *fanController) set(c fanControl, value int) {
 	// An open list of options can still be used after its select is disabled.
 	if !fc.enabled(c) {
 		return
 	}
+	// Sleep silences the beep.
+	if c == fanBeep || c == fanMode && philips.Mode(value) == philips.Sleep {
+		fc.dropNudge()
+	}
+	fc.send(c, value)
+}
+
+func (fc *fanController) send(c fanControl, value int) {
 	switch c {
 	case fanPower:
 		fc.commands[fanMode].Update(func(cmd fanCommand) fanCommand {
@@ -360,6 +433,9 @@ func (fc *fanController) written(c fanControl, serial int, out philips.Outcome) 
 		if current {
 			cmd.phase, cmd.replied = fanReplied, out.Replied
 			fc.commands[c].Set(cmd)
+			if n := fc.nudging.Peek(); n != nil && n.serial == serial {
+				fc.undo.set(nudgeWait, fc.putBack)
+			}
 			// What the write brought about can be known before its reply is.
 			if r := fc.confirmed.Peek(); r.known {
 				fc.settle(c, r.Reading)
@@ -376,6 +452,7 @@ func (fc *fanController) written(c fanControl, serial int, out philips.Outcome) 
 			fc.lost(out.Err)
 		}
 	}
+	fc.endNudge()
 	if fc.writing == 0 {
 		fc.confirm.set(confirmWait, fc.confirmByReading)
 	}
@@ -384,9 +461,10 @@ func (fc *fanController) written(c fanControl, serial int, out philips.Outcome) 
 // confirmByReading reads the fan if a command waits for what no running read
 // will settle.
 func (fc *fanController) confirmByReading() {
+	reading := fc.reading.Peek()
 	for _, sig := range fc.commands {
 		cmd := sig.Peek()
-		if cmd.phase == fanReplied && (fc.reading == nil || cmd.replied.After(fc.reading.asked)) {
+		if cmd.phase == fanReplied && (reading == nil || cmd.replied.After(reading.asked)) {
 			fc.read()
 			return
 		}
@@ -489,11 +567,26 @@ func (fc *fanController) reachable() bool {
 
 func (fc *fanController) known() bool { return fc.confirmed.Get().known }
 
+// refreshing reports whether a refresh the user asked for is on its way. The
+// read at start-up is not one: it can take most of a minute.
+func (fc *fanController) refreshing() bool { return fc.nudging.Get() != nil }
+
+// asking reports whether castle is waiting to hear from the fan. What the fan
+// sends unasked during a read serves as well as the read's reply.
+func (fc *fanController) asking() bool {
+	if fc.link.Get() == fanConnecting || fc.refreshing() {
+		return true
+	}
+	rd := fc.reading.Get()
+	return fc.reachable() && rd != nil && !fc.confirmed.Get().Received.After(rd.asked)
+}
+
 // enabled reports whether c can be used. What a timer does when it runs out
-// while the fan is off is not known, so it cannot be set then.
+// while the fan is off is not known, so it cannot be set then. A silent fan may
+// have come on since it was last heard from.
 func (fc *fanController) enabled(c fanControl) bool {
 	r := fc.confirmed.Get()
-	return fc.reachable() && (c != fanTimer || !r.known || r.State.On)
+	return fc.reachable() && (c != fanTimer || !r.known || r.State.On || fc.link.Get() == fanSilent)
 }
 
 // shown is what c shows, if there is anything to show.
@@ -526,10 +619,16 @@ func (fc *fanController) unconfirmed(c fanControl) bool {
 func (fc *fanController) problem(c fanControl) string { return fc.commands[c].Get().problem }
 
 func (fc *fanController) status() string {
+	if fc.reachable() && fc.asking() {
+		return "Connected, reading state…"
+	}
 	switch fc.link.Get() {
 	case fanConnected:
 		return "Connected"
 	case fanSilent:
+		if fc.known() {
+			return "Showing last known state"
+		}
 		return "State unavailable"
 	case fanUnreachable:
 		return "Unreachable"
@@ -537,13 +636,4 @@ func (fc *fanController) status() string {
 		return fc.openProblem.Get()
 	}
 	return "Connecting…"
-}
-
-// canRetry reports whether the header offers Retry.
-func (fc *fanController) canRetry() bool {
-	switch fc.link.Get() {
-	case fanSilent, fanUnreachable, fanUnopened:
-		return true
-	}
-	return false
 }

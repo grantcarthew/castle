@@ -8,17 +8,17 @@ import (
 // The window's size before the user changes it, and the least that shows both
 // panels.
 const (
-	Width     = 1520
-	Height    = 960
+	Width     = 960
+	Height    = 560
 	MinWidth  = 660
 	MinHeight = 360
 )
 
 var (
-	page   = s.Of(s.Width(s.Fill), s.Height(s.Fill))
+	page   = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Background(backdrop))
 	panels = s.Of(s.Width(s.Fill), s.Grow(1), s.Align(s.Stretch))
 	panel  = s.Of(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(0))
-	inside = s.Of(s.Grow(1), s.Width(s.Fill), s.Padding(20), s.Gap(12))
+	inside = s.Of(s.Grow(1), s.Width(s.Fill), s.Padding(16), s.Align(s.Center))
 	muted  = s.TextColor(s.Palette.TextMuted)
 	strong = s.FontWeight(s.Bold)
 	banner = s.Of(
@@ -35,7 +35,6 @@ func View(m *Model, quit func()) func() {
 			ui.Show(func() bool { return m.phase.Get() == phaseFailed }, func() { failureBanner(m) })
 			ui.Row().Style(panels).Children(func() {
 				lightsPanel(m)
-				ui.Divider()
 				fanPanel(m)
 			})
 		})
@@ -57,15 +56,17 @@ func failureBanner(m *Model) {
 func devicePanel(m *Model, h header, ready func()) {
 	ui.Column().Role(ui.RoleRegion).Label(h.name + " panel").Style(panel).Children(func() {
 		ui.ScrollView().Style(inside).Children(func() {
-			h.level, h.size = 1, 20
-			deviceHeader(h)
-			ui.Show(func() bool { return m.phase.Get() == phaseReady }, ready, func() {
-				ui.Text(func() string {
-					if m.phase.Get() == phaseFailed {
-						return "No configuration"
-					}
-					return "Loading…"
-				}).Style(muted)
+			ui.Column().Style(card).Children(func() {
+				h.level, h.size, h.tileSize = 1, 20, 48
+				deviceHeader(h)
+				ui.Show(func() bool { return m.phase.Get() == phaseReady }, ready, func() {
+					ui.Text(func() string {
+						if m.phase.Get() == phaseFailed {
+							return "No configuration"
+						}
+						return "Loading…"
+					}).Style(muted)
+				})
 			})
 		})
 	})

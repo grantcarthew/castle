@@ -10,21 +10,39 @@ type header struct {
 	name  string
 	level int
 	size  float32
+	// tile is tileSize wide.
+	tile     tile
+	tileSize float32
+	// health is shown with the status.
+	health func() health
 	// status gives the status line, with none shown while it is empty.
-	// canRetry says when to offer retry.
-	status   func() string
-	canRetry func() bool
-	retry    func()
+	// canRetry says when to offer retry, on a button called retryLabel. A
+	// spinner shows beside it while busy, unless that is nil.
+	status     func() string
+	canRetry   func() bool
+	busy       func() bool
+	retry      func()
+	retryLabel string
 }
 
 func deviceHeader(h header) {
-	ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
-		ui.Text(h.name).Role(ui.RoleHeading).Level(h.level).Style(s.FontSize(h.size), strong)
-		ui.Show(func() bool { return h.status() != "" }, func() {
+	ui.Row().Style(wide, s.Gap(14), s.Align(s.Center)).Children(func() {
+		h.tile.show(h.tileSize)
+		ui.Column().Style(stretchy, s.Gap(2)).Children(func() {
 			ui.Row().Style(tallLine).Children(func() {
-				ui.Text(h.status).Role(ui.RoleStatus).Style(muted, stretchy)
+				ui.Text(h.name).Role(ui.RoleHeading).Level(h.level).Style(s.FontSize(h.size), strong, stretchy)
+				if h.busy != nil {
+					spinnerBox(h.busy, h.name+" state")
+				}
 				ui.Show(h.canRetry, func() {
-					ui.Button("Retry").Label("Retry " + h.name).OnClick(h.retry)
+					ui.Button(h.retryLabel).Label(h.retryLabel + " " + h.name).
+						OnClick(h.retry)
+				})
+			})
+			ui.Show(func() bool { return h.status() != "" }, func() {
+				ui.Row().Style(line).Children(func() {
+					healthDot(h.health)
+					ui.Text(h.status).Role(ui.RoleStatus).Style(muted, stretchy)
 				})
 			})
 		})

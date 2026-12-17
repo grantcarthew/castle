@@ -204,6 +204,7 @@ for n in 1 2 3; do timeout 45 uvx aioairctrl -H $FAN set -I D03102=1 && break; d
 - **Writes bring a push.** On 2026-12-17 all four mode writes were followed by a push with the new mode, two of them timed at under 0.5 s after the reply. A status reply had come shortly before each time, so a subscription was probably live. This is a better sign that a write worked than a status read, which often gets no reply.
 - **Pushes follow a write even when reads are silent.** In the afternoon of 2026-12-17 every write castle sent was followed by a push with the new value, except two that were sent in a burst and shared one, and one whose push was unreadable. Most came 0.06 to 0.4 s after the reply. Twice this followed three silent reads in a row, so a silent read does not show that pushes have stopped. The regular 20 s pushes did not come: two 90 s periods of listening, each straight after a status reply, got nothing.
 - **The first push after a write can show the old value.** After a mode write, up to two pushes still showed the previous mode for about 0.2 s before one showed the new mode. Do not take a disagreeing push as a sign that a write failed.
+- **Only a change brings a push.** On 2026-12-17 repeating the current beep setting, or sending no setting at all, got a `success` reply but no prompt push, while six of six real beep changes did. The quickest way to get the state is therefore to change the beep and change it back. Wait for the first push before the second write.
 - **A push can answer a status read.** They share a token, so a write sent during a read usually ends the read within 0.4 s, with the state pushed for the write.
 - **A push can be unreadable.** One push, after a timer write in Sleep, had a zero byte where hex was expected. The cause is not known. The next push was good.
 - **Writes work while a status read is unanswered.** Ten of ten rotation writes sent 0.2 s after a status request were answered in under 0.12 s with no retry, and took effect.
@@ -298,6 +299,15 @@ The rows below are from the afternoon of 2026-12-17, from the same WiFi host, po
 | 17:25 | Timer 1h, in Sleep | Network | An unreadable push after 0.14 s. The next push, after the beep write, showed the timer |
 | 17:25 | Beep on, in Sleep | Network | Push after 0.27 s; stayed in Sleep |
 | 17:25 | Speed 2 command | Network | Left Sleep. Pushes showed mode 17 at 0.22 s, mode 2 at 0.38 s |
+
+The rows below are from the evening of 2026-12-17, from castle's host, client, port and token. They look for a write that changes nothing but makes the fan push its state. The fan was on at speed 3 with beep on. Writes were 15 s apart.
+
+| Time | Action | Source | Result |
+|---|---|---|---|
+| 19:12 | Control message with no `D` key, 5 times. A status read started before the second | Network | `success` in under 0.05 s each time. No push soon after any. One message with the state came 8.9 s after the fifth, probably the answer to the read |
+| 19:13 | `D0310A=1` alone, 5 times. A status read started before the second | Network | `success` each time. A push 0.09 s after the first, with the state unchanged, and none after the other four, so the state after those was not seen |
+| 19:16 | Beep on 3 times, already on, 8 s apart. A status read started before the first | Network | The read was answered 0.14 s after the first write. No push after the other two |
+| 19:16 to 19:17 | Beep off, on, 3 times, 5 to 8 s apart | Network | All six pushed the full state with the new value, after 0.08 to 0.32 s |
 
 ## Open Questions
 

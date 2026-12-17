@@ -38,8 +38,18 @@ func fanPanel(m *Model) {
 			}
 			return m.fan.status()
 		},
-		canRetry: func() bool { return ready() && m.fan.canRetry() },
-		retry:    func() { m.fan.retryLink() },
+		canRetry:   ready,
+		busy:       func() bool { return ready() && m.fan.refreshing() },
+		retry:      func() { m.fan.refresh() },
+		retryLabel: "Refresh",
+		health:     func() health { return m.fan.health() },
+		tile: tile{icon: fanIcon, ink: s.RGB(255, 255, 255), lit: func() (s.Color, float32, bool) {
+			if !ready() {
+				return s.Color{}, 0, false
+			}
+			v, _ := m.fan.shown(fanPower)
+			return airColor, 0, v != 0
+		}},
 	}, func() {
 		fc := m.fan
 		fanSwitch(fc, fanPower, "Power", "Fan power")
@@ -50,48 +60,33 @@ func fanPanel(m *Model) {
 	})
 }
 
-// fanSwitch makes a switch, or two buttons while there is no known state for a
-// switch to show.
+// health is waiting while the fan answers without having reported its state.
+func (fc *fanController) health() health {
+	switch fc.link.Get() {
+	case fanConnected:
+		if !fc.known() {
+			return healthWaiting
+		}
+		return healthGood
+	case fanUnreachable, fanUnopened:
+		return healthBad
+	default:
+		return healthWaiting
+	}
+}
+
+var modeSegment = s.Of(s.Grow(1), s.Basis(s.Auto), s.MinHeight(30), segment)
+
 func fanSwitch(fc *fanController, c fanControl, title, name string) {
 	ui.Column().Style(control).Children(func() {
 		ui.Row().Style(tallLine).Children(func() {
 			ui.Text(title).Style(stretchy)
 			fanProgress(fc, c, name)
-			ui.Show(fc.known, func() { knownSwitch(fc, c, name) }, func() { onOffButtons(fc, c, name) })
+			offOnPair(name, func() (int, bool) { return fc.shown(c) },
+				func() bool { return fc.enabled(c) }, func(v int) { fc.set(c, v) })
 		})
 		fanControlProblem(fc, c, name)
 	})
-}
-
-func knownSwitch(fc *fanController, c fanControl, name string) {
-	shown := func() bool {
-		v, _ := fc.shown(c)
-		return v != 0
-	}
-	on := ui.NewSignal(false)
-	ui.Watch(shown, func(v, _ bool) { on.Set(v) })
-	ui.Switch(on, "").Label(name).
-		Disabled(func() bool { return !fc.enabled(c) }).
-		OnChange(func() {
-			value := 0
-			if on.Peek() {
-				value = 1
-			}
-			fc.set(c, value)
-		})
-}
-
-func onOffButtons(fc *fanController, c fanControl, name string) {
-	ui.ToggleGroup(func() {
-		for value, label := range []string{"Off", "On"} {
-			ui.Button(label).Role(ui.RoleToggleButton).Label(name + " " + label).
-				Checked(func() bool {
-					v, known := fc.shown(c)
-					return known && v == value
-				}).
-				OnClick(func() { fc.set(c, value) })
-		}
-	}).Label(name).Disabled(func() bool { return !fc.enabled(c) })
 }
 
 func fanModeControl(fc *fanController) {
@@ -132,7 +127,7 @@ func fanModeControl(fc *fanController) {
 		for i := range fanModes {
 			// The mode already shown must be sent too, as it turns the fan on.
 			// A segment does not report a click on the one chosen.
-			segments.Choice(i).Style(s.Grow(1), s.Basis(s.Auto)).OnClick(func() { choose(i) })
+			segments.Choice(i).Style(modeSegment).OnClick(func() { choose(i) })
 		}
 		fanControlProblem(fc, fanMode, name)
 	})

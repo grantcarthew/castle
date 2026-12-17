@@ -85,9 +85,14 @@ func (m *Model) SetFocused(focused bool) {
 	m.fan.setFocused(focused)
 }
 
-// linkChanged remembers the "Both" switch.
-func (m *Model) linkChanged() {
-	if err := m.saveState(config.State{LightsLinked: m.lightsLinked.Peek()}); err != nil {
+// linkLights chooses whether one set of controls drives both lights, and
+// remembers it.
+func (m *Model) linkLights(linked bool) {
+	if linked == m.lightsLinked.Peek() {
+		return
+	}
+	m.lightsLinked.Set(linked)
+	if err := m.saveState(config.State{LightsLinked: linked}); err != nil {
 		log.Printf("the lights switch will not be remembered: %v", err)
 	}
 }

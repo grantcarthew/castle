@@ -11,16 +11,12 @@ import (
 )
 
 var (
-	unknownFanControls = []labelled{
+	fanControlNames = []labelled{
 		{ui.RoleToggleButton, "Fan power Off"}, {ui.RoleToggleButton, "Fan power On"},
 		{ui.RoleRadio, "1"}, {ui.RoleRadio, "Natural"}, {ui.RoleRadio, "Sleep"},
 		{ui.RoleToggleButton, "Fan rotation Off"}, {ui.RoleToggleButton, "Fan rotation On"},
 		{ui.RolePopUpButton, "Fan timer"},
 		{ui.RoleToggleButton, "Fan beep Off"}, {ui.RoleToggleButton, "Fan beep On"},
-	}
-	knownFanControls = []labelled{
-		{ui.RoleSwitch, "Fan power"}, {ui.RoleRadio, "1"}, {ui.RoleRadio, "Natural"}, {ui.RoleRadio, "Sleep"},
-		{ui.RoleSwitch, "Fan rotation"}, {ui.RoleSwitch, "Fan beep"}, {ui.RolePopUpButton, "Fan timer"},
 	}
 )
 
@@ -36,17 +32,17 @@ func all(controls []labelled, enabled bool) []bool {
 func TestFanControlsWaitForHandshake(t *testing.T) {
 	withFan(t, func(h *fanHouse) {
 		h.expectFanShows(nothingShown)
-		h.expectEnabled(unknownFanControls, all(unknownFanControls, false)...)
+		h.expectEnabled(fanControlNames, all(fanControlNames, false)...)
 		h.checked(nil)
 		h.expectFanShows(nothingShown)
-		h.expectEnabled(unknownFanControls, all(unknownFanControls, true)...)
+		h.expectEnabled(fanControlNames, all(fanControlNames, true)...)
 		if _, ok := h.tt.AccessByRole(ui.RoleRadioGroup, "Fan mode"); !ok {
 			t.Error("the modes have no group")
 		}
 	})
 }
 
-func TestUnknownFormSendsOnlyWhatIsClicked(t *testing.T) {
+func TestUnknownStateSendsOnlyWhatIsClicked(t *testing.T) {
 	tests := []struct {
 		name  string
 		click func(h *fanHouse)
@@ -93,18 +89,18 @@ func TestUnknownFormSendsOnlyWhatIsClicked(t *testing.T) {
 	}
 }
 
-func TestKnownFormSends(t *testing.T) {
+func TestKnownStateSends(t *testing.T) {
 	tests := []struct {
 		name  string
 		click func(h *fanHouse)
 		write string
 	}{
-		{"power", func(h *fanHouse) { h.click("Fan power") }, "power off"},
+		{"power", func(h *fanHouse) { h.click("Fan power Off") }, "power off"},
 		{"mode", func(h *fanHouse) { h.click("Sleep") }, "mode Sleep"},
 		{"mode shown", func(h *fanHouse) { h.click("2") }, "mode 2"},
-		{"rotation", func(h *fanHouse) { h.click("Fan rotation") }, "rotation on"},
+		{"rotation", func(h *fanHouse) { h.click("Fan rotation On") }, "rotation on"},
 		{"timer", func(h *fanHouse) { h.choose("1 h") }, "timer 1"},
-		{"beep", func(h *fanHouse) { h.click("Fan beep") }, "beep off"},
+		{"beep", func(h *fanHouse) { h.click("Fan beep Off") }, "beep off"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -133,13 +129,13 @@ func TestFanModeKeyboard(t *testing.T) {
 func TestFanOff(t *testing.T) {
 	withKnownFan(t, fanOff, func(h *fanHouse) {
 		h.expectFanShows(offShown)
-		h.expectEnabled(knownFanControls, true, true, true, true, true, true, false)
+		h.expectEnabled(fanControlNames, true, true, true, true, true, true, true, false, true, true)
 		h.click("2")
 		h.expectFan(0, 0, "mode 2")
 		h.expectFanShows("power on, mode 2…, rotation off, timer Off, beep on")
 		h.replies("mode 2")
 		h.push(fanOn)
-		h.expectEnabled(knownFanControls, all(knownFanControls, true)...)
+		h.expectEnabled(fanControlNames, all(fanControlNames, true)...)
 	})
 }
 
@@ -157,8 +153,8 @@ func TestTimerChosenAfterFanWentOff(t *testing.T) {
 func TestSleep(t *testing.T) {
 	withKnownFan(t, philips.State{On: true, Mode: philips.Sleep}, func(h *fanHouse) {
 		h.expectFanShows("power on, mode Sleep, rotation off, timer Off, beep off")
-		h.expectEnabled(knownFanControls, all(knownFanControls, true)...)
-		h.click("Fan beep")
+		h.expectEnabled(fanControlNames, all(fanControlNames, true)...)
+		h.click("Fan beep On")
 		h.expectFan(0, 0, "beep on")
 	})
 }
@@ -176,7 +172,7 @@ func TestFailedChoiceReturns(t *testing.T) {
 		write string
 		want  string
 	}{
-		{"power", func(h *fanHouse) { h.click("Fan power") }, "power off", "power on!, mode 2, rotation off, timer Off, beep on"},
+		{"power", func(h *fanHouse) { h.click("Fan power Off") }, "power off", "power on!, mode 2, rotation off, timer Off, beep on"},
 		{"mode", func(h *fanHouse) { h.click("3") }, "mode 3", "power on, mode 2!, rotation off, timer Off, beep on"},
 		{"timer", func(h *fanHouse) { h.choose("4 h") }, "timer 4", "power on, mode 2, rotation off, timer Off!, beep on"},
 	}
@@ -196,22 +192,22 @@ func TestFailedChoiceReturns(t *testing.T) {
 func TestFanClientCannotBeOpened(t *testing.T) {
 	const problem = "UDP port 25683 is already in use"
 	withThisFan(t, &fakeFan{openErr: errors.New(problem)}, func(h *fanHouse) {
-		h.expectForm(problem, true, false)
-		h.expectEnabled(unknownFanControls, all(unknownFanControls, false)...)
+		h.expectForm(problem)
+		h.expectEnabled(fanControlNames, all(fanControlNames, false)...)
 		h.connect(left)
 		h.connect(right)
 		h.expectEnabled(linkedControls, all(linkedControls, true)...)
 		h.pass(time.Hour)
-		h.expectForm(problem, true, false)
+		h.expectForm(problem)
 		if len(h.fan.opened) != 1 {
 			t.Errorf("opened %d times without being asked", len(h.fan.opened))
 		}
 
-		h.click("Retry Fan")
-		h.expectForm(problem, true, false)
+		h.click("Refresh Fan")
+		h.expectForm(problem)
 		h.fan.openErr = nil
-		h.click("Retry Fan")
-		h.expectForm("Connecting…", false, false)
+		h.click("Refresh Fan")
+		h.expectForm("Connecting…")
 		h.checked(nil)
 		h.reads(fanOn)
 		h.expectFanShows(onShown)

@@ -26,13 +26,15 @@ func with(st philips.State, change func(*philips.State)) philips.State {
 
 func TestFanStartUp(t *testing.T) {
 	withFan(t, func(h *fanHouse) {
-		h.expectForm("Connecting…", false, false)
+		h.expectForm("Connecting…")
+		h.expectRefreshing(false)
 		h.expectFan(1, 0)
 		h.checked(nil)
-		h.expectForm("Connected", false, false)
+		h.expectForm("Connected, reading state…")
+		h.expectRefreshing(false)
 		h.expectFan(0, 1)
 		h.reads(fanOn)
-		h.expectForm("Connected", false, true)
+		h.expectForm("Connected")
 		h.expectFanShows(onShown)
 		h.pass(time.Hour)
 		h.expectFan(0, 0)
@@ -44,36 +46,159 @@ func TestFanStartUp(t *testing.T) {
 
 func TestFanSilence(t *testing.T) {
 	withSilentFan(t, func(h *fanHouse) {
-		h.expectForm("State unavailable", true, false)
+		h.expectForm("State unavailable")
 		h.expectFanShows(nothingShown)
-		h.click("Retry Fan")
-		h.expectForm("Connected", false, false)
+		h.do(h.fc.read)
+		h.expectForm("Connected, reading state…")
 		h.expectFan(0, 1)
 		h.reads(fanOn)
-		h.expectForm("Connected", false, true)
+		h.expectForm("Connected")
 
+		// A read that gets no reply leaves what was known.
 		h.do(h.fc.read)
+		h.expectForm("Connected, reading state…")
+		h.expectFanShows(onShown)
 		h.readFails(errStateUnknown)
-		h.expectForm("State unavailable", true, false)
-		h.expectFanShows(nothingShown)
+		h.expectForm("Showing last known state")
+		h.expectFanShows(onShown)
 
 		h.fan.pushed(philips.Reading{}, philips.ErrUnreadable)
 		h.settle()
-		h.expectForm("State unavailable", true, false)
+		h.expectForm("Showing last known state")
 		h.push(fanOff)
-		h.expectForm("Connected", false, true)
+		h.expectForm("Connected")
 		h.expectFanShows(offShown)
 		h.expectFan(0, 0)
 	})
+}
+
+func beeping(st philips.State, on bool) philips.State {
+	return with(st, func(st *philips.State) { st.Beep = on })
+}
+
+func TestFanRefresh(t *testing.T) {
+	for _, beep := range []bool{true, false} {
+		flip, back := "beep off", "beep on"
+		if !beep {
+			flip, back = back, flip
+		}
+		t.Run(back, func(t *testing.T) {
+			withKnownFan(t, beeping(fanOn, beep), func(h *fanHouse) {
+				h.click("Refresh Fan")
+				h.expectForm("Connected, reading state…")
+				h.expectRefreshing(true)
+				h.click("Refresh Fan")
+				h.expectFan(0, 0, flip)
+				h.replies(flip)
+				h.expectFan(0, 0)
+				// Someone turned the fan off at its button.
+				h.push(beeping(fanOff, !beep))
+				h.expectFan(0, 0, back)
+				h.expectForm("Connected")
+				h.expectRefreshing(false)
+				h.replies(back)
+				h.push(beeping(fanOff, beep))
+				h.expectFanShows("power off, mode 2, rotation off, timer Off, " + back)
+				h.pass(time.Hour)
+				h.expectFan(0, 0)
+			})
+		})
+	}
+}
+
+func TestRefreshDuringFirstRead(t *testing.T) {
+	withAnsweringFan(t, func(h *fanHouse) {
+		h.click("Refresh Fan")
+		h.expectFan(0, 1, "beep off")
+		h.replies("beep off")
+		h.push(beeping(fanOn, false))
+		h.expectFan(0, 1, "beep on")
+		h.replies("beep on")
+		h.push(fanOn)
+		h.expectForm("Connected")
+		h.expectFanShows(onShown)
+	})
+}
+
+// The fan sends nothing if the beep already was as the first change has it.
+func TestRefreshWithoutFirstPush(t *testing.T) {
+	withSilentFan(t, func(h *fanHouse) {
+		h.click("Refresh Fan")
+		h.replies("beep off")
+		h.pass(nudgeWait - 10*time.Millisecond)
+		h.expectFan(0, 0)
+		h.pass(10 * time.Millisecond)
+		h.expectFan(0, 0, "beep on")
+		h.replies("beep on")
+		// The slow read is what is left.
+		h.pass(confirmWait)
+		h.expectFan(0, 1)
+		h.reads(fanOn)
+		h.expectFanShows(onShown)
+	})
+}
+
+func TestRefreshThatFailsPutsBeepBack(t *testing.T) {
+	t.Run("no reply", func(t *testing.T) {
+		withKnownFan(t, fanOn, func(h *fanHouse) {
+			h.click("Refresh Fan")
+			h.writeFails("beep off", errNoReply)
+			h.expectFan(0, 0, "beep on")
+			h.writeFails("beep on", errNoReply)
+			h.click("Retry Fan beep")
+			h.expectFan(0, 0, "beep on")
+		})
+	})
+	t.Run("unreachable", func(t *testing.T) {
+		withKnownFan(t, fanOn, func(h *fanHouse) {
+			h.click("Refresh Fan")
+			h.writeFails("beep off", errFanUnreachable)
+			h.expectFan(0, 0)
+			h.expectForm("Unreachable")
+			h.expectText("The beep was not put back")
+			h.click("Refresh Fan")
+			h.checked(nil)
+			h.click("Retry Fan beep")
+			h.expectFan(0, 1, "beep on")
+		})
+	})
+	t.Run("lost after reply", func(t *testing.T) {
+		withKnownFan(t, fanOn, func(h *fanHouse) {
+			h.click("Refresh Fan")
+			h.replies("beep off")
+			h.do(h.fc.check)
+			h.checked(errFanUnreachable)
+			h.expectText("The beep was not put back")
+			h.pass(nudgeWait)
+			h.expectFan(0, 0)
+		})
+	})
+}
+
+func TestChoiceDuringRefresh(t *testing.T) {
+	for _, tc := range []struct{ click, write string }{
+		{"Fan beep Off", "beep off"}, {"Sleep", "mode Sleep"},
+	} {
+		t.Run(tc.click, func(t *testing.T) {
+			withKnownFan(t, fanOn, func(h *fanHouse) {
+				h.click("Refresh Fan")
+				h.replies("beep off")
+				h.click(tc.click)
+				h.replies(tc.write)
+				h.pass(nudgeWait)
+				h.expectFan(0, 0)
+			})
+		})
+	}
 }
 
 func TestSilenceOfEarlierReadIsIgnored(t *testing.T) {
 	withAnsweringFan(t, func(h *fanHouse) {
 		h.do(h.fc.read)
 		h.readFails(errStateUnknown)
-		h.expectForm("Connected", false, false)
+		h.expectForm("Connected, reading state…")
 		h.readFails(errStateUnknown)
-		h.expectForm("State unavailable", true, false)
+		h.expectForm("State unavailable")
 	})
 }
 
@@ -201,7 +326,7 @@ func TestUnconfirmed(t *testing.T) {
 				h.readFails(errStateUnknown)
 				h.expectFanShows(unconfirmed)
 				h.expectText("sent, unconfirmed")
-				h.expectForm("State unavailable", true, false)
+				h.expectForm("State unavailable")
 				tc.end(h)
 				h.expectFanShows(tc.want)
 			})
@@ -239,7 +364,7 @@ func TestFanWriteError(t *testing.T) {
 				h.writeFails("rotation on", tc.err)
 				h.expectFanShows("power on, mode 2, rotation off!, timer Off, beep on")
 				h.expectText(tc.problem)
-				h.expectForm("Connected", false, true)
+				h.expectForm("Connected")
 				h.pass(time.Minute)
 				h.expectFan(0, 0)
 
@@ -354,12 +479,12 @@ func TestFanLostAndBack(t *testing.T) {
 	back := map[string]func(h *fanHouse){
 		"recheck": func(h *fanHouse) {
 			h.pass(recheckInterval)
-			h.expectForm("Unreachable", true, false)
+			h.expectForm("Unreachable")
 			h.checked(nil)
 		},
 		"retry": func(h *fanHouse) {
-			h.click("Retry Fan")
-			h.expectForm("Connecting…", false, false)
+			h.click("Refresh Fan")
+			h.expectForm("Connecting…")
 			h.expectFan(1, 0)
 			h.checked(nil)
 		},
@@ -371,18 +496,18 @@ func TestFanLostAndBack(t *testing.T) {
 					h.do(func() { h.fc.set(fanRotation, 1) })
 					h.replies("rotation on")
 					lose(h)
-					h.expectForm("Unreachable", true, false)
-					h.expectEnabled(unknownFanControls, all(unknownFanControls, false)...)
+					h.expectForm("Unreachable")
+					h.expectEnabled(fanControlNames, all(fanControlNames, false)...)
 					if _, ok := h.tt.AccessByRole(ui.RoleStatus, "Fan rotation sent, unconfirmed"); !ok {
 						t.Error("the write that the fan replied to is not shown as unconfirmed")
 					}
 					h.expectFan(0, 0)
 
 					back(h)
-					h.expectForm("Connected", false, false)
+					h.expectForm("Connected, reading state…")
 					h.expectFan(0, 1)
 					h.reads(fanOn)
-					h.expectForm("Connected", false, true)
+					h.expectForm("Connected")
 					if h.fc.problem(fanRotation) != fanIgnoredIt {
 						t.Errorf("rotation has the problem %q", h.fc.problem(fanRotation))
 					}
@@ -398,10 +523,15 @@ func TestLostFanAnswersByItself(t *testing.T) {
 	t.Run("push", func(t *testing.T) {
 		withFan(t, func(h *fanHouse) {
 			h.checked(errFanUnreachable)
-			h.expectForm("Unreachable", true, false)
+			h.expectForm("Unreachable")
 			h.push(fanOn)
-			h.expectForm("Connected", false, true)
+			h.expectForm("Connected, reading state…")
+			h.expectFanShows(onShown)
 			h.expectFan(0, 1)
+			// What comes during the read answers it.
+			h.push(fanOff)
+			h.expectForm("Connected")
+			h.expectFanShows(offShown)
 		})
 	})
 	t.Run("write", func(t *testing.T) {
@@ -409,9 +539,9 @@ func TestLostFanAnswersByItself(t *testing.T) {
 			h.do(func() { h.fc.set(fanPower, 1) })
 			h.do(func() { h.fc.set(fanBeep, 0) })
 			h.writeFails("power on", errFanUnreachable)
-			h.expectForm("Unreachable", true, false)
+			h.expectForm("Unreachable")
 			h.replies("beep off")
-			h.expectForm("Connected", false, false)
+			h.expectForm("Connected, reading state…")
 			h.expectFan(0, 1)
 			// That read confirms the write as well.
 			h.pass(confirmWait)

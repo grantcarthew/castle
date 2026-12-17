@@ -11,6 +11,9 @@ import (
 	"github.com/grantcarthew/castle/internal/philips"
 )
 
+// tallHeight is a window in which every control shows without scrolling.
+const tallHeight = 960
+
 func newTester(t *testing.T, m *Model, quit func()) *ui.Tester {
 	t.Helper()
 	tt := ui.NewTester(View(m, quit), MinWidth, MinHeight)

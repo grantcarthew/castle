@@ -6,14 +6,14 @@ See https://agents.md/ for the AGENTS.md specification.
 
 ## Status
 
-The lights panel works: power, brightness, warmth and identify, for both lights together or each alone. The fan panel works: power, mode, rotation, timer and beep. The owner checked it on the real fan on 2026-12-17.
+The lights panel works: power, brightness and warmth, for both lights together or each alone, and identify for each alone. The fan panel works: power, mode, rotation, timer and beep. The owner checked it on the real fan on 2026-12-17.
 
 ## Layout
 
 | Path | Holds |
 |---|---|
 | `cmd/castle/` | Thin `main`: lock, paths, window |
-| `internal/ui/` | Model (signals), loading after the first frame, views, one file per panel, and the device controllers. `light.go` is one light's request queue and state; `lightscontroller.go` is the refresh timer and the rules for controls that drive several lights; `fancontroller.go` is the fan's state, when its state is read, and the rules that confirm or fail a write |
+| `internal/ui/` | Model (signals), loading after the first frame, views, one file per panel, and the device controllers. `light.go` is one light's request queue and state; `lightscontroller.go` is the refresh timer and the rules for controls that drive several lights; `look.go` is the colours, icons, device tiles and slider drawing; `fancontroller.go` is the fan's state, when its state is read, and the rules that confirm or fail a write |
 | `internal/elgato/` | HTTP client for one light |
 | `internal/philips/` | Encrypted CoAP client for the fan. `client.go` is the socket, handshake and receive loop; `status.go` the status reads; `write.go` the write queue; `state.go` the settings and the list of allowed values |
 | `internal/config/` | Config schema and default file, loading, directories, state file |
@@ -113,9 +113,10 @@ Essentials:
 - Power: write `D03102` = 1 (on) or 0 (off). Power on restores the previous mode
 - The fan replies `{"status":"success"}` to every write, valid or not. Verify by reading status
 - The sync handshake is the liveness check: it answers in under 0.2 s whatever status does. Castle allows 1 s per attempt and three attempts
-- Status is unreliable: replies took 3 to 10 s on 2026-12-12, and on 2026-12-17 only 4 of 17 reads (three attempts each) got any reply, in 7 to 39 s, while handshakes and writes always did. Waiting longer without repeating the request did not help. The cause is not known. After a write the fan often sends its state unasked within about 2 s. Castle allows 15 s per attempt and three attempts. Silence after a good handshake means "state unknown", not "unreachable", and writes still work
+- Status is unreliable: replies took 3 to 10 s on 2026-12-12, and on 2026-12-17 only 4 of 17 reads (three attempts each) got any reply, in 7 to 39 s, while handshakes and writes always did. Waiting longer without repeating the request did not help. The cause is not known. After a write the fan often sends its state unasked within about 2 s. Castle allows 15 s per attempt and three attempts. Silence after a good handshake means "state unknown", not "unreachable", and writes still work. The panel then keeps showing the last reported state, if there is one, and says so; its controls look the same whether or not the state is known
 - Writes are acknowledged at once. Castle allows 3 s per attempt and up to three retries, with a new handshake before each. Writes never wait for status reads
 - Every status read is a subscription that cannot be cancelled; Observe=1, resets and closing the socket do not work. Always read from the one local port with the one fixed token, so that a read replaces the last subscription. Do not read status on a timer
+- Refresh does not read status: it changes the beep and changes it back, as the fan pushes its state within about 0.3 s of a real change and ignores repeats (tested 2026-12-17). An unknown beep is taken to be on. Start-up still reads status and writes nothing
 - Write only the keys documented as tested. Writing unknown or report-only keys has desynced the fan before
 
 Protocol implementation:

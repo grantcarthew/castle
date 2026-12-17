@@ -17,7 +17,8 @@ The lights panel works: power, brightness and warmth, for both lights together o
 | `internal/elgato/` | HTTP client for one light |
 | `internal/philips/` | Encrypted CoAP client for the fan. `client.go` is the socket, handshake and receive loop; `status.go` the status reads; `write.go` the write queue; `state.go` the settings and the list of allowed values |
 | `internal/config/` | Config schema and default file, loading, directories, state file |
-| `mygo.json`, `resources/icon.png` | App identity and build settings; placeholder icon |
+| `mygo.json` | App identity and build settings |
+| `resources/` | `icon.svg` is the source of `icon.png`, from which MyGo makes the icon of every platform |
 | `docs/` | Device protocol references |
 
 Device clients go in their own `internal` packages and know nothing about the UI.
@@ -32,6 +33,17 @@ go tool mygo dev            # run with live reload
 go test ./...
 go vet ./... && go tool mygo vet . && golangci-lint run
 GOOS=darwin go vet ./... && GOOS=windows go vet ./...   # must keep compiling
+```
+
+After changing `resources/icon.svg`, render it: `rsvg-convert -w 1024 -h 1024 resources/icon.svg -o resources/icon.png`.
+
+### Install
+
+`install.sh` is made by the build. It puts the app in `~/.local/castle.app` and its desktop entry in `~/.local/share/applications`. The installed app is a copy: build and install again to update it. On macOS the build makes `Castle.app` with the icon inside.
+
+```bash
+go tool mygo build && sh build/linux-amd64/install.sh
+sh build/linux-amd64/install.sh --uninstall    # keeps the config and state
 ```
 
 ### Light Tests

@@ -5,6 +5,7 @@
   "license": "MPL-2.0",
   "main": "./cmd/castle",
   "out": "build",
+  "resourcesExclude": ["**/*.svg"],
   "linux": {
     "comment": "Control home devices on the local network",
     "webview": false,

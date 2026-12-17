@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Source of icon.png: rsvg-convert -w 1024 -h 1024 resources/icon.svg -o resources/icon.png
+       The tile is 824 px wide on a 1024 px canvas, as macOS icons are. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5a4fc0"/>
+      <stop offset="0.45" stop-color="#c76aa8"/>
+      <stop offset="0.8" stop-color="#ffb061"/>
+    </linearGradient>
+    <linearGradient id="stone" gradientUnits="userSpaceOnUse" x1="0" y1="250" x2="0" y2="800">
+      <stop offset="0" stop-color="#3a2f66"/>
+      <stop offset="1" stop-color="#241c42"/>
+    </linearGradient>
+    <linearGradient id="keep" gradientUnits="userSpaceOnUse" x1="0" y1="250" x2="0" y2="800">
+      <stop offset="0" stop-color="#4c3f80"/>
+      <stop offset="1" stop-color="#352a5c"/>
+    </linearGradient>
+    <linearGradient id="lamp" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe9b8"/>
+      <stop offset="1" stop-color="#ffb14d"/>
+    </linearGradient>
+    <linearGradient id="hill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8a6fd0"/>
+      <stop offset="1" stop-color="#5f49a8"/>
+    </linearGradient>
+    <clipPath id="tile"><rect x="100" y="100" width="824" height="824" rx="186"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect x="100" y="100" width="824" height="824" fill="url(#sky)"/>
+    <circle cx="512" cy="500" r="300" fill="#fff" opacity="0.10"/>
+    <circle cx="512" cy="500" r="220" fill="#fff" opacity="0.12"/>
+
+    <!-- Keep, behind the wall -->
+    <path d="M506 182h12v90h-12z" fill="#352a5c"/>
+    <path d="M518 184L606 212L518 240Z" fill="#ffd27a"/>
+    <path fill="url(#keep)" d="M400 270h56v36h28v-36h56v36h28v-36h56v112l-24 26v392H424V408l-24-26Z"/>
+
+    <!-- Towers and wall -->
+    <path fill="url(#stone)" d="M204 420h50v34h27v-34h50v34h27v-34h50v94l-20 22v54h24v-34h40v34h40v-34h40v34h40v-34h40v34h24v-54l-20-22v-94h50v34h27v-34h50v34h27v-34h50v94l-20 22v274H224V536l-20-22Z"/>
+
+    <path fill="url(#hill)" d="M100 790Q512 730 924 790V924H100Z"/>
+
+    <!-- Lit windows and gate -->
+    <g fill="url(#lamp)">
+      <path d="M484 500v-54a28 28 0 0 1 56 0v54Z"/>
+      <path d="M284 650v-52a22 22 0 0 1 44 0v52Z"/>
+      <path d="M696 650v-52a22 22 0 0 1 44 0v52Z"/>
+      <path d="M442 764v-64a70 70 0 0 1 140 0v64Q512 758 442 764Z"/>
+    </g>
+  </g>
+</svg>
